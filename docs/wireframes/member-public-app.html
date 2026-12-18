@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KEB AOA · Member and public app wireframe</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --navy: #10284d;
+      --blue: #345f95;
+      --line: #c9d2dd;
+      --ink: #15233a;
+      --muted: #5b6b7f;
+      --paper: #ffffff;
+      --wash: #f2f5f8;
+      --soft: #e6edf5;
+      --success: #e8f3ec;
+      --warning: #fff3dc;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #dfe6ed; color: var(--ink); }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #76a9e1; outline-offset: 2px; }
+    [hidden] { display: none !important; }
+    .workspace-bar {
+      min-height: 76px; padding: 15px clamp(20px, 4vw, 64px); background: var(--navy);
+      color: #fff; display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+    }
+    .workspace-title { display: flex; align-items: center; gap: 14px; }
+    .workspace-mark { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid #c1d4e8; border-radius: 12px; font-size: 13px; font-weight: 900; letter-spacing: -.05em; }
+    .workspace-title strong { display: block; font-size: 15px; }
+    .workspace-title span { display: block; margin-top: 3px; font-size: 12px; color: #b9cadc; }
+    .role-switch { display: inline-flex; gap: 4px; padding: 4px; background: #071b38; border: 1px solid #5a7799; border-radius: 999px; }
+    .role-switch button { border: 0; border-radius: 999px; padding: 9px 17px; background: transparent; color: #cbd8e8; font-weight: 700; font-size: 13px; }
+    .role-switch button[aria-pressed="true"] { background: #d9ebfb; color: var(--navy); }
+    .workspace { width: min(1120px, 100%); margin: 28px auto; padding: 0 24px; display: grid; grid-template-columns: minmax(250px, 1fr) 430px; gap: clamp(24px, 6vw, 80px); align-items: start; }
+    .sidebar { padding: 24px 0; }
+    .eyebrow { text-transform: uppercase; letter-spacing: .13em; font-size: 11px; font-weight: 850; color: var(--blue); }
+    .sidebar h1 { font-size: clamp(27px, 3.2vw, 42px); line-height: 1.08; letter-spacing: -.045em; margin: 10px 0 14px; }
+    .sidebar p { max-width: 440px; font-size: 15px; line-height: 1.6; color: #4b5d73; }
+    .sidebar-note { padding: 16px; margin: 24px 0; background: #fff; border: 1px solid var(--line); border-radius: 14px; font-size: 13px; line-height: 1.55; }
+    .sidebar-note strong { display: block; margin-bottom: 4px; }
+    .screen-list { display: grid; gap: 7px; margin-top: 17px; max-width: 380px; }
+    .screen-list button { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 10px; padding: 9px 11px; color: #30445f; font-weight: 650; }
+    .screen-list button:hover, .screen-list button[aria-current="page"] { border-color: #a9bdd4; background: #f8fbfd; color: var(--navy); }
+    .screen-list .number { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 7px; background: #d5e1ed; font-size: 11px; }
+    .device { height: min(840px, calc(100dvh - 124px)); min-height: 620px; display: flex; flex-direction: column; overflow: hidden; border: 8px solid #17263a; border-radius: 38px; background: var(--paper); box-shadow: 0 25px 60px rgba(26, 45, 72, .25); }
+    .device-status { height: 31px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 23px 0; background: #fff; font-size: 11px; font-weight: 800; color: #25374f; }
+    .device-status .signals { letter-spacing: 1px; }
+    .app-header { flex: none; min-height: 67px; padding: 8px 19px 13px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); background: #fff; }
+    .app-brand { display: flex; align-items: center; gap: 9px; }
+    .app-brand-mark { display: grid; place-items: center; width: 34px; height: 34px; background: var(--navy); color: #fff; border-radius: 10px; font-size: 10px; font-weight: 900; }
+    .app-brand strong { display: block; font-size: 13px; }
+    .app-brand small { display: block; margin-top: 2px; color: var(--muted); font-size: 10px; }
+    .header-action { border: 1px solid #b7c6d7; background: #fff; padding: 8px 10px; border-radius: 10px; font-size: 11px; font-weight: 750; color: var(--navy); }
+    .scroll-area { flex: 1; overflow-y: auto; overscroll-behavior: contain; background: var(--wash); }
+    .screen { padding: 20px 18px 28px; }
+    .screen-title { font-size: 25px; line-height: 1.16; letter-spacing: -.04em; margin: 5px 0 8px; }
+    .lead { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .hero { border-radius: 19px; background: var(--navy); color: #fff; padding: 24px 20px; min-height: 196px; display: flex; flex-direction: column; justify-content: space-between; }
+    .hero .eyebrow { color: #a9c6e7; }
+    .hero h2 { margin: 8px 0; font-size: 26px; letter-spacing: -.04em; line-height: 1.13; }
+    .hero p { color: #d2dfed; font-size: 12px; line-height: 1.5; margin: 0 0 18px; }
+    .hero .btn { align-self: flex-start; }
+    .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 23px 0 11px; }
+    .section-heading h3 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
+    .section-heading button { border: 0; background: transparent; color: var(--blue); font-size: 12px; font-weight: 750; }
+    .tile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .tile { min-height: 104px; border: 1px solid var(--line); background: #fff; border-radius: 14px; padding: 14px; text-align: left; }
+    .tile:hover, .space-card:hover { border-color: #7195bd; }
+    .tile .symbol { display: grid; place-items: center; width: 28px; height: 28px; background: var(--soft); border-radius: 7px; font-size: 16px; color: var(--navy); }
+    .tile strong { display: block; margin-top: 13px; font-size: 12px; }
+    .tile small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; line-height: 1.35; }
+    .card { border: 1px solid var(--line); border-radius: 15px; background: #fff; padding: 16px; margin-bottom: 11px; }
+    .card h3, .card h4 { margin: 0 0 7px; }
+    .card p { font-size: 12px; line-height: 1.5; color: var(--muted); margin: 4px 0; }
+    .card .btn { margin-top: 12px; }
+    .space-card { border: 1px solid var(--line); border-radius: 15px; background: #fff; overflow: hidden; margin-bottom: 12px; }
+    .space-picture { height: 82px; display: grid; place-items: center; background: repeating-linear-gradient(135deg, #e0e8ef 0, #e0e8ef 1px, #eff3f7 1px, #eff3f7 12px); color: #6a7f96; font-size: 11px; letter-spacing: .07em; text-transform: uppercase; }
+    .space-body { padding: 14px 15px; }
+    .space-body h3 { margin: 0; font-size: 15px; }
+    .space-body p { margin: 5px 0 10px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+    .space-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .space-foot span { font-size: 11px; font-weight: 750; }
+    .btn { display: inline-flex; justify-content: center; align-items: center; gap: 8px; border: 1px solid var(--navy); border-radius: 10px; min-height: 40px; padding: 9px 15px; background: var(--navy); color: #fff; font-size: 12px; font-weight: 800; text-decoration: none; }
+    .btn:hover { background: #294c79; }
+    .btn.secondary { background: #fff; color: var(--navy); }
+    .btn.secondary:hover { background: var(--soft); }
+    .btn.small { min-height: 33px; padding: 6px 10px; font-size: 11px; }
+    .btn.full { width: 100%; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .muted-note, .alert { border: 1px solid var(--line); background: var(--soft); border-radius: 12px; padding: 12px 13px; color: #3a526d; font-size: 11px; line-height: 1.5; margin: 12px 0; }
+    .alert.warning { background: var(--warning); border-color: #e5cf9e; color: #785113; }
+    .alert.success { background: var(--success); border-color: #b5d9c0; color: #245e36; }
+    .form-card { border: 1px solid var(--line); background: #fff; border-radius: 16px; padding: 16px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field { display: grid; gap: 5px; margin-bottom: 12px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-size: 11px; font-weight: 750; }
+    .field input, .field select { width: 100%; min-height: 41px; border: 1px solid #b8c5d2; border-radius: 9px; background: #fff; padding: 8px 10px; color: var(--ink); font-size: 12px; }
+    .form-card .btn { margin-top: 5px; }
+    .step-list { display: grid; gap: 10px; }
+    .step { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 12px; }
+    .step b { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 7px; background: var(--soft); font-size: 11px; color: var(--blue); }
+    .step strong { display: block; font-size: 12px; }
+    .step small { display: block; color: var(--muted); font-size: 11px; margin-top: 3px; line-height: 1.4; }
+    .status-row, .detail-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 12px; border-bottom: 1px solid #e3e9ef; }
+    .status-row:last-child, .detail-row:last-child { border-bottom: 0; }
+    .status-row span, .detail-row span { color: var(--muted); }
+    .status-row strong, .detail-row strong { text-align: right; }
+    .pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 5px 8px; background: #e3ebf4; color: #31547c; font-size: 10px; font-weight: 800; }
+    .pill.pending { background: var(--warning); color: #815315; }
+    .pill.confirmed { background: var(--success); color: #27613b; }
+    .price-total { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding-top: 11px; border-top: 1px solid var(--line); font-weight: 850; }
+    .price-total strong { font-size: 18px; }
+    .payment-methods { display: grid; gap: 8px; margin: 14px 0; }
+    .payment-methods button { text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 10px; min-height: 43px; padding: 11px; color: var(--ink); font-size: 12px; font-weight: 650; }
+    .payment-methods button[aria-pressed="true"] { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); background: #f2f7fc; }
+    .avatar { width: 68px; height: 68px; display: grid; place-items: center; border: 1px dashed #9bacc0; border-radius: 16px; color: var(--blue); background: var(--soft); font-size: 22px; font-weight: 850; margin-bottom: 12px; }
+    .bottom-nav { min-height: 67px; flex: none; display: flex; border-top: 1px solid var(--line); background: #fff; }
+    .bottom-nav button { flex: 1; border: 0; background: transparent; color: #62748a; font-size: 10px; font-weight: 700; padding: 9px 2px; }
+    .bottom-nav button[aria-current="page"] { color: var(--navy); background: #edf3fa; }
+    .bottom-nav .nav-symbol { display: block; font-size: 18px; line-height: 1; margin-bottom: 5px; }
+    .device-home { flex: none; width: 120px; height: 4px; border-radius: 999px; background: #1b2c40; margin: 7px auto 8px; }
+    @media (max-width: 840px) {
+      .workspace { display: block; margin: 0 auto; padding: 0; }
+      .sidebar { display: none; }
+      .device { border: 0; border-radius: 0; box-shadow: none; width: 100%; height: calc(100dvh - 70px); min-height: 0; }
+      .workspace-bar { min-height: 70px; padding: 9px 12px; }
+      .workspace-title span { display: none; }
+      .workspace-title strong { font-size: 12px; }
+      .workspace-mark { width: 32px; height: 32px; font-size: 10px; border-radius: 9px; }
+      .role-switch button { padding: 8px 11px; font-size: 11px; }
+    }
+    @media (max-width: 380px) {
+      .workspace-title { gap: 7px; }
+      .workspace-title strong { max-width: 106px; }
+      .role-switch button { padding: 7px 8px; }
+      .screen { padding: 17px 14px 24px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="workspace-bar">
+    <div class="workspace-title">
+      <div class="workspace-mark" aria-hidden="true">AOA</div>
+      <div><strong>KEB AOA app wireframe</strong><span>Clickable concept · public and life member journeys</span></div>
+    </div>
+    <div class="role-switch" role="group" aria-label="Preview journey">
+      <button type="button" data-switch="public" aria-pressed="true">Public view</button>
+      <button type="button" data-switch="member" aria-pressed="false">Member view</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar">
+      <div class="eyebrow">Mobile app concept</div>
+      <h1>One association app, two clear journeys.</h1>
+      <p>Explore how a public guest requests a room or hall and how a life member books, pays, and follows requests.</p>
+      <div class="sidebar-note">
+        <strong>Wireframe only</strong>
+        Buttons and forms show sample states. No account is created, no booking reaches the office, and no payment is collected.
+      </div>
+      <div class="eyebrow">Screens in this journey</div>
+      <div class="screen-list" id="screenList" aria-label="Screen list"></div>
+    </aside>
+
+    <article class="device" aria-label="Mobile app preview">
+      <div class="device-status"><span>9:41</span><span class="signals" aria-hidden="true">●●● ▰</span></div>
+      <div class="app-header">
+        <div class="app-brand"><div class="app-brand-mark" aria-hidden="true">AOA</div><div><strong>KEB AOA</strong><small id="appRole">Public guest</small></div></div>
+        <button class="header-action" type="button" data-open="public-login" data-for="public">Member login</button>
+        <button class="header-action" type="button" data-open="member-profile" data-for="member">My profile</button>
+      </div>
+      <div class="scroll-area" id="scrollArea">
+
+        <section class="screen" data-screen="public-home">
+          <div class="hero"><div><div class="eyebrow">Welcome</div><h2>Rooms, halls and association updates.</h2><p>Explore our facilities and request a booking without creating an account.</p></div><button class="btn secondary" type="button" data-open="public-spaces">Explore spaces <span aria-hidden="true">→</span></button></div>
+          <div class="section-heading"><h3>What would you like to do?</h3></div>
+          <div class="tile-grid">
+            <button class="tile" type="button" data-open="public-spaces"><span class="symbol">▣</span><strong>Rooms & halls</strong><small>17 rooms · 34 beds</small></button>
+            <button class="tile" type="button" data-open="public-request"><span class="symbol">＋</span><strong>Guest request</strong><small>Room or event hall</small></button>
+            <button class="tile" type="button" data-open="public-join"><span class="symbol">◇</span><strong>Join association</strong><small>Membership steps</small></button>
+            <button class="tile" type="button" data-open="public-status"><span class="symbol">↗</span><strong>Track request</strong><small>Private booking link</small></button>
+          </div>
+          <div class="section-heading"><h3>How bookings work</h3></div>
+          <div class="card"><p>Send your dates and facility choice. The office reviews availability between 8:00 AM and 6:00 PM. Your private link shows the decision and any balance.</p></div>
+        </section>
+
+        <section class="screen" data-screen="public-spaces">
+          <div class="eyebrow">Explore</div><h2 class="screen-title">Rooms & halls</h2><p class="lead">Choose a space to start a guest request. Rates shown here are sample placeholders.</p>
+          <div class="space-card"><div class="space-picture">Room image placeholder</div><div class="space-body"><h3>Guest rooms</h3><p>AC and Non-AC rooms · one, two or four beds · 17 rooms total</p><div class="space-foot"><span>Sample from ₹900 / day</span><button class="btn small" type="button" data-guest-choice="room">Request room</button></div></div></div>
+          <div class="space-card"><div class="space-picture">Event hall image placeholder</div><div class="space-body"><h3>Convention hall</h3><p>Hall alone or with dining. Dining seats around 175–200 guests.</p><div class="space-foot"><span>Sample from ₹3,500 / day</span><button class="btn small" type="button" data-guest-choice="hall">Request hall</button></div></div></div>
+          <div class="muted-note">Requests are reviewed before confirmation. A booking can last 24 hours to 7 days.</div>
+        </section>
+
+        <section class="screen" data-screen="public-request">
+          <div class="eyebrow">Public guest</div><h2 class="screen-title">Request a booking</h2><p class="lead">This sample form shows the key details the office needs.</p>
+          <form class="form-card" data-flow="guest">
+            <div class="field"><label for="guest-facility">Facility</label><select id="guest-facility" name="facility" required><option value="room">Guest room</option><option value="hall">Convention hall</option><option value="hall_with_dining">Hall with dining</option></select></div>
+            <div class="form-grid">
+              <div class="field"><label for="guest-arrive">From</label><input id="guest-arrive" type="date" required></div>
+              <div class="field"><label for="guest-leave">To</label><input id="guest-leave" type="date" required></div>
+              <div class="field full"><label for="guest-name">Full name</label><input id="guest-name" autocomplete="name" placeholder="Your name" required></div>
+              <div class="field full"><label for="guest-mobile">Mobile number</label><input id="guest-mobile" inputmode="tel" autocomplete="tel" placeholder="10-digit mobile" required></div>
+            </div>
+            <div class="muted-note">The office confirms availability first. This wireframe does not send a request.</div>
+            <button class="btn full" type="submit">Preview request status</button>
+          </form>
+        </section>
+
+        <section class="screen" data-screen="public-status">
+          <div class="eyebrow">Private guest link</div><h2 class="screen-title">Your request</h2><p class="lead">A real guest keeps a private link to return to this page.</p>
+          <div class="card"><div class="status-row"><span>Reference</span><strong>BK-GUEST-1042</strong></div><div class="status-row"><span>Facility</span><strong id="guestStatusFacility">Convention hall</strong></div><div class="status-row"><span>Status</span><strong><span class="pill pending" id="guestStatusPill">Office review</span></strong></div><div class="status-row"><span>Amount</span><strong id="guestStatusAmount">Sample ₹3,500</strong></div></div>
+          <div class="alert" id="guestPendingNote">The office checks availability from 8:00 AM to 6:00 PM and confirms the request.</div>
+          <div class="alert success" id="guestConfirmedNote" hidden>The office confirmed this sample booking. Event guests can pay online or at the office.</div>
+          <div class="alert success" id="guestRoomConfirmedNote" hidden>The office confirmed this sample room request. The guest pays at the office.</div>
+          <button class="btn secondary full" type="button" id="guestConfirmButton">Show confirmed state</button>
+          <button class="btn full" type="button" id="guestPayButton" data-open="public-payment" hidden>Pay event balance online</button>
+        </section>
+
+        <section class="screen" data-screen="public-payment">
+          <div class="eyebrow">Confirmed event</div><h2 class="screen-title">Pay online</h2><p class="lead">A public guest reaches this only after the office confirms an event booking.</p>
+          <div class="alert warning">Demo checkout. No real money is collected in this wireframe.</div>
+          <div class="card"><div class="detail-row"><span>Booking</span><strong>BK-GUEST-1042</strong></div><div class="detail-row"><span>Event</span><strong id="guestPaymentFacility">Convention hall</strong></div><div class="price-total"><span>Sample balance</span><strong id="guestPaymentAmount">₹3,500</strong></div></div>
+          <div class="payment-methods" data-methods><button type="button" aria-pressed="true">UPI</button><button type="button" aria-pressed="false">Debit / credit card</button><button type="button" aria-pressed="false">Net banking</button></div>
+          <button class="btn full" type="button" data-open="public-receipt">Preview sample receipt</button>
+        </section>
+
+        <section class="screen" data-screen="public-receipt">
+          <div class="eyebrow">Demo receipt</div><h2 class="screen-title">Payment recorded</h2><div class="alert success">Sample payment complete. No real transaction took place.</div>
+          <div class="card"><div class="detail-row"><span>Receipt</span><strong>DEMO-G-001</strong></div><div class="detail-row"><span>Booking</span><strong>BK-GUEST-1042</strong></div><div class="price-total"><span>Sample paid</span><strong id="guestReceiptAmount">₹3,500</strong></div></div>
+          <button class="btn full" type="button" data-open="public-status">Back to request</button>
+        </section>
+
+        <section class="screen" data-screen="public-join">
+          <div class="eyebrow">Membership</div><h2 class="screen-title">Join the association</h2><p class="lead">New applicants can apply online. Existing life members can register with their Life Membership ID.</p>
+          <div class="step-list"><div class="step"><b>1</b><div><strong>Apply</strong><small>Enter professional and contact details, identity numbers and a photo.</small></div></div><div class="step"><b>2</b><div><strong>Office review</strong><small>The office accepts or rejects the application.</small></div></div><div class="step"><b>3</b><div><strong>Pay and verify</strong><small>After approval, pay the fee. Membership starts when the office verifies it.</small></div></div></div>
+          <div class="btn-row" style="margin-top:16px"><button class="btn" type="button" data-open="public-application">Preview application</button><button class="btn secondary" type="button" data-open="public-login">Existing member login</button></div>
+        </section>
+
+        <section class="screen" data-screen="public-application">
+          <div class="eyebrow">Application preview</div><h2 class="screen-title">Apply for membership</h2><p class="lead">The real application has additional office, residential and declaration fields.</p>
+          <form class="form-card" data-flow="application">
+            <div class="field"><label for="app-name">Officer name</label><input id="app-name" placeholder="Name in block letters" required></div>
+            <div class="field"><label for="app-work">Place of work</label><input id="app-work" placeholder="Organisation / office" required></div>
+            <div class="field"><label for="app-id">Life Membership ID</label><input id="app-id" placeholder="Only if already a member"></div>
+            <div class="muted-note">In the real app, new applicants provide Aadhaar, PAN, dates, contact information, a passport photo and a declaration.</div>
+            <button class="btn full" type="submit">Preview submitted state</button>
+          </form>
+        </section>
+
+        <section class="screen" data-screen="public-application-sent">
+          <div class="eyebrow">Application preview</div><h2 class="screen-title">Application received</h2><div class="alert success">This is a sample state. No application was sent.</div>
+          <div class="card"><div class="detail-row"><span>Reference</span><strong>MA-DEMO-001</strong></div><div class="detail-row"><span>Next step</span><strong>Office review</strong></div></div>
+          <button class="btn full" type="button" data-open="public-home">Back to home</button>
+        </section>
+
+        <section class="screen" data-screen="public-login">
+          <div class="eyebrow">Members</div><h2 class="screen-title">Sign in</h2><p class="lead">Members use their account to book rooms and halls, review requests and pay confirmed balances.</p>
+          <form class="form-card" data-flow="login"><div class="field"><label for="login-id">Email or Life Membership ID</label><input id="login-id" placeholder="Email or ID" required></div><div class="field"><label for="login-password">Password</label><input id="login-password" type="password" placeholder="Password" required></div><button class="btn full" type="submit">Preview member app</button></form>
+          <div class="muted-note">This sign in is a wireframe. Any nonempty values open the member preview.</div>
+        </section>
+
+        <section class="screen" data-screen="member-home">
+          <div class="eyebrow">Life member · LM-1656</div><h2 class="screen-title">Good morning, member.</h2><p class="lead">Your bookings and membership details in one place.</p>
+          <div class="hero"><div><div class="eyebrow">Membership</div><h2>Ready to plan your next stay?</h2><p>Your account is active. Choose rooms or halls and send dates to the office.</p></div><button class="btn secondary" type="button" data-open="member-book">New booking <span aria-hidden="true">→</span></button></div>
+          <div class="section-heading"><h3>Quick actions</h3></div>
+          <div class="tile-grid"><button class="tile" type="button" data-open="member-book"><span class="symbol">＋</span><strong>Book space</strong><small>Rooms or event hall</small></button><button class="tile" type="button" data-open="member-bookings"><span class="symbol">▤</span><strong>My bookings</strong><small>Status and balances</small></button><button class="tile" type="button" data-open="member-spaces"><span class="symbol">▣</span><strong>Facilities</strong><small>See capacity and rates</small></button><button class="tile" type="button" data-open="member-profile"><span class="symbol">○</span><strong>My profile</strong><small>Life membership details</small></button></div>
+          <div class="section-heading"><h3>Needs attention</h3><button type="button" data-open="member-bookings">View all</button></div>
+          <div class="card"><span class="pill confirmed">Confirmed</span><h3 style="margin-top:11px">Convention hall</h3><p>Sample booking BK-M-210 · Balance ₹2,799.20</p><button class="btn small" type="button" data-open="member-payment">Pay balance</button></div>
+        </section>
+
+        <section class="screen" data-screen="member-spaces">
+          <div class="eyebrow">Facilities</div><h2 class="screen-title">Choose a space</h2><p class="lead">Members receive the current association discount after the office confirms availability.</p>
+          <div class="space-card"><div class="space-picture">Room image placeholder</div><div class="space-body"><h3>Guest rooms</h3><p>AC and Non-AC · 17 rooms · 34 beds</p><div class="space-foot"><span>Sample member rate</span><button class="btn small" type="button" data-member-choice="room">Book room</button></div></div></div>
+          <div class="space-card"><div class="space-picture">Hall image placeholder</div><div class="space-body"><h3>Convention hall</h3><p>Book the hall alone or together with dining.</p><div class="space-foot"><span>Sample member rate</span><button class="btn small" type="button" data-member-choice="hall">Book hall</button></div></div></div>
+          <div class="muted-note">The office confirms bookings after an availability and dues check. Stay length: 24 hours to 7 days.</div>
+        </section>
+
+        <section class="screen" data-screen="member-book">
+          <div class="eyebrow">Member booking</div><h2 class="screen-title">Book a room or hall</h2><p class="lead">Select dates and a facility. The office reviews the request before it becomes a booking.</p>
+          <form class="form-card" data-flow="member-booking">
+            <div class="field"><label for="member-facility">Facility</label><select id="member-facility" required><option value="room">Guest room</option><option value="hall">Convention hall</option><option value="hall_with_dining">Hall with dining</option></select></div>
+            <div class="form-grid"><div class="field"><label for="member-arrive">From</label><input id="member-arrive" type="date" required></div><div class="field"><label for="member-leave">To</label><input id="member-leave" type="date" required></div><div class="field full"><label for="member-guests">Guests / attendees</label><input id="member-guests" type="number" min="1" placeholder="Number of people" required></div></div>
+            <div class="muted-note">Estimated rates appear in the real booking flow. The office confirms the exact balance after review.</div>
+            <button class="btn full" type="submit">Preview submitted booking</button>
+          </form>
+        </section>
+
+        <section class="screen" data-screen="member-bookings">
+          <div class="eyebrow">Your activity</div><h2 class="screen-title">My bookings</h2><p class="lead">Follow office decisions, balances and receipts.</p>
+          <div class="card" id="memberNewBooking" hidden><span class="pill pending">Office review</span><h3 style="margin-top:10px">New request</h3><p>BK-M-DEMO · The office is checking availability and dues.</p></div>
+          <div class="card"><span class="pill confirmed">Confirmed</span><h3 style="margin-top:10px">Convention hall</h3><p>BK-M-210 · Sample event booking</p><div class="detail-row"><span>Total</span><strong>₹2,799.20</strong></div><div class="detail-row"><span>Balance</span><strong>₹2,799.20</strong></div><button class="btn small" type="button" data-open="member-payment">Pay balance online</button></div>
+          <button class="btn secondary full" type="button" data-open="member-book">Make another request</button>
+        </section>
+
+        <section class="screen" data-screen="member-payment">
+          <div class="eyebrow">Confirmed booking</div><h2 class="screen-title">Pay balance</h2><p class="lead">Choose a payment method after the office confirms the booking.</p>
+          <div class="alert warning">Demo checkout. This wireframe does not collect money.</div>
+          <div class="card"><div class="detail-row"><span>Booking</span><strong>BK-M-210</strong></div><div class="detail-row"><span>Facility</span><strong>Convention hall</strong></div><div class="price-total"><span>Sample balance</span><strong>₹2,799.20</strong></div></div>
+          <div class="payment-methods" data-methods><button type="button" aria-pressed="true">UPI</button><button type="button" aria-pressed="false">Debit / credit card</button><button type="button" aria-pressed="false">Net banking</button></div>
+          <button class="btn full" type="button" data-open="member-receipt">Preview sample receipt</button>
+        </section>
+
+        <section class="screen" data-screen="member-receipt">
+          <div class="eyebrow">Demo receipt</div><h2 class="screen-title">Payment recorded</h2><div class="alert success">This is a sample receipt. No real transaction took place.</div>
+          <div class="card"><div class="detail-row"><span>Receipt</span><strong>DEMO-M-001</strong></div><div class="detail-row"><span>Booking</span><strong>BK-M-210</strong></div><div class="price-total"><span>Sample paid</span><strong>₹2,799.20</strong></div></div>
+          <button class="btn full" type="button" data-open="member-bookings">Back to bookings</button>
+        </section>
+
+        <section class="screen" data-screen="member-profile">
+          <div class="eyebrow">Account</div><h2 class="screen-title">My profile</h2><p class="lead">Your membership and contact details.</p>
+          <div class="card"><div class="avatar" aria-hidden="true">M</div><h3>Sample Member</h3><span class="pill confirmed">Active member</span><div class="detail-row" style="margin-top:10px"><span>Life Membership ID</span><strong>LM-1656</strong></div><div class="detail-row"><span>Designation</span><strong>Accounts Officer</strong></div><div class="detail-row"><span>Place of work</span><strong>KPTCL</strong></div></div>
+          <div class="card"><h4>Contact details</h4><p>Members can review saved details here. Contact the association office to correct a record.</p></div>
+          <button class="btn secondary full" type="button" data-switch="public">Return to public preview</button>
+        </section>
+
+      </div>
+      <nav class="bottom-nav" aria-label="App navigation" id="bottomNav"></nav>
+      <div class="device-home" aria-hidden="true"></div>
+    </article>
+  </main>
+
+  <script>
+    (function () {
+      var role = 'public';
+      var screen = 'public-home';
+      var guestType = 'hall';
+      var screens = {
+        public: [
+          ['public-home', 'Home'],
+          ['public-spaces', 'Facilities'],
+          ['public-request', 'Guest request'],
+          ['public-status', 'Guest status'],
+          ['public-payment', 'Event payment'],
+          ['public-receipt', 'Receipt'],
+          ['public-join', 'Join association'],
+          ['public-application', 'Apply preview'],
+          ['public-login', 'Member login']
+        ],
+        member: [
+          ['member-home', 'Dashboard'],
+          ['member-spaces', 'Facilities'],
+          ['member-book', 'New booking'],
+          ['member-bookings', 'My bookings'],
+          ['member-payment', 'Payment'],
+          ['member-receipt', 'Receipt'],
+          ['member-profile', 'My profile']
+        ]
+      };
+      var nav = {
+        public: [['public-home', '⌂', 'Home'], ['public-spaces', '▣', 'Spaces'], ['public-request', '＋', 'Request'], ['public-join', '◇', 'Join']],
+        member: [['member-home', '⌂', 'Home'], ['member-book', '＋', 'Book'], ['member-bookings', '▤', 'Bookings'], ['member-profile', '○', 'Profile']]
+      };
+      var list = document.getElementById('screenList');
+      var bottom = document.getElementById('bottomNav');
+      var scroll = document.getElementById('scrollArea');
+
+      function makeButton(label, target, number) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.open = target;
+        button.setAttribute('aria-current', screen === target ? 'page' : 'false');
+        if (number) {
+          var badge = document.createElement('span');
+          badge.className = 'number';
+          badge.textContent = number;
+          button.appendChild(badge);
+        }
+        var text = document.createElement('span');
+        text.textContent = label;
+        button.appendChild(text);
+        return button;
+      }
+
+      function render() {
+        document.querySelectorAll('[data-screen]').forEach(function (section) {
+          section.hidden = section.dataset.screen !== screen;
+        });
+        document.querySelectorAll('[data-for]').forEach(function (element) {
+          element.hidden = element.dataset.for !== role;
+        });
+        document.querySelectorAll('[data-switch]').forEach(function (button) {
+          button.setAttribute('aria-pressed', button.dataset.switch === role ? 'true' : 'false');
+        });
+        document.getElementById('appRole').textContent = role === 'public' ? 'Public guest' : 'Life member';
+        list.replaceChildren();
+        screens[role].forEach(function (item, index) {
+          list.appendChild(makeButton(item[1], item[0], String(index + 1).padStart(2, '0')));
+        });
+        bottom.replaceChildren();
+        nav[role].forEach(function (item) {
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.dataset.open = item[0];
+          button.setAttribute('aria-current', screen === item[0] ? 'page' : 'false');
+          var symbol = document.createElement('span');
+          symbol.className = 'nav-symbol';
+          symbol.setAttribute('aria-hidden', 'true');
+          symbol.textContent = item[1];
+          button.appendChild(symbol);
+          button.appendChild(document.createTextNode(item[2]));
+          bottom.appendChild(button);
+        });
+        scroll.scrollTop = 0;
+      }
+
+      function open(target) {
+        if (!document.querySelector('[data-screen="' + target + '"]')) return;
+        screen = target;
+        render();
+      }
+
+      document.addEventListener('click', function (event) {
+        var switchButton = event.target.closest('[data-switch]');
+        if (switchButton) {
+          role = switchButton.dataset.switch;
+          screen = role === 'public' ? 'public-home' : 'member-home';
+          render();
+          return;
+        }
+        var guestChoice = event.target.closest('[data-guest-choice]');
+        if (guestChoice) {
+          guestType = guestChoice.dataset.guestChoice;
+          document.getElementById('guest-facility').value = guestType;
+          open('public-request');
+          return;
+        }
+        var memberChoice = event.target.closest('[data-member-choice]');
+        if (memberChoice) {
+          document.getElementById('member-facility').value = memberChoice.dataset.memberChoice;
+          open('member-book');
+          return;
+        }
+        if (event.target.closest('#guestConfirmButton')) {
+          document.getElementById('guestStatusPill').textContent = 'Confirmed';
+          document.getElementById('guestStatusPill').className = 'pill confirmed';
+          document.getElementById('guestPendingNote').hidden = true;
+          document.getElementById('guestConfirmedNote').hidden = guestType === 'room';
+          document.getElementById('guestRoomConfirmedNote').hidden = guestType !== 'room';
+          document.getElementById('guestConfirmButton').hidden = true;
+          document.getElementById('guestPayButton').hidden = guestType === 'room';
+          return;
+        }
+        var method = event.target.closest('[data-methods] button');
+        if (method) {
+          method.parentElement.querySelectorAll('button').forEach(function (button) {
+            button.setAttribute('aria-pressed', button === method ? 'true' : 'false');
+          });
+          return;
+        }
+        var go = event.target.closest('[data-open]');
+        if (go) open(go.dataset.open);
+      });
+
+      document.addEventListener('submit', function (event) {
+        var flow = event.target.dataset.flow;
+        if (!flow) return;
+        event.preventDefault();
+        if (flow === 'guest') {
+          guestType = document.getElementById('guest-facility').value;
+          var facility = guestType === 'room' ? 'Guest room' : guestType === 'hall_with_dining' ? 'Hall with dining' : 'Convention hall';
+          var amount = guestType === 'room' ? '₹900' : guestType === 'hall_with_dining' ? '₹5,000' : '₹3,500';
+          document.getElementById('guestStatusFacility').textContent = facility;
+          document.getElementById('guestStatusAmount').textContent = 'Sample ' + amount;
+          document.getElementById('guestPaymentFacility').textContent = facility;
+          document.getElementById('guestPaymentAmount').textContent = amount;
+          document.getElementById('guestReceiptAmount').textContent = amount;
+          document.getElementById('guestStatusPill').textContent = 'Office review';
+          document.getElementById('guestStatusPill').className = 'pill pending';
+          document.getElementById('guestPendingNote').hidden = false;
+          document.getElementById('guestConfirmedNote').hidden = true;
+          document.getElementById('guestRoomConfirmedNote').hidden = true;
+          document.getElementById('guestConfirmButton').hidden = false;
+          document.getElementById('guestPayButton').hidden = true;
+          open('public-status');
+        } else if (flow === 'application') {
+          open('public-application-sent');
+        } else if (flow === 'login') {
+          role = 'member';
+          open('member-home');
+        } else if (flow === 'member-booking') {
+          document.getElementById('memberNewBooking').hidden = false;
+          open('member-bookings');
+        }
+      });
+      render();
+    }());
+  </script>
+</body>
+</html>

@@ -4,6 +4,8 @@ Version 2.19.0 · React + Vite frontend · Node.js + Express API · PostgreSQL
 
 This is the single source of documentation for the project. It explains what the system does, how it is designed, where every file lives, which libraries are used, and how to set it up and change it safely.
 
+Mobile app concept: open [the public and member HTML wireframe](docs/wireframes/member-public-app.html) in a browser. Its sample forms, bookings and checkout do not connect to the API.
+
 ---
 
 ## Contents
