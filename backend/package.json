@@ -1,0 +1,31 @@
+{
+  "name": "keb-portal-backend",
+  "version": "2.0.0",
+  "description": "KEB Web Portal & Payment Platform — REST API",
+  "private": true,
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "db:schema": "node src/migrate.js",
+    "seed": "node src/seed.js",
+    "members:import-kptcl": "node src/importKptclMembers.js",
+    "bylaws:load": "node src/loadBylaws.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
+    "pg": "^8.23.1"
+  }
+}

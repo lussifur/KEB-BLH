@@ -1,0 +1,178 @@
+/* 50th anniversary visual layer. Uses the supplied five-colour palette. */
+html[data-font="journey"] {
+  --font-head: 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  --font-text: 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  --head-weight: 700;
+  --head-track: -0.035em;
+}
+html[data-font="journey"] .mh-action strong,
+html[data-font="journey"] .mh-room h3,
+html[data-font="journey"] .footer-brand strong { font-weight: 700; }
+
+html[data-hbg="sunk"] {
+  --hd-bg: #011025;
+  --hd-fg: #C2E8FF;
+  --hd-bd: 1px solid #5482B4;
+  --hd-btn-bg: #C2E8FF;
+  --hd-btn-fg: #011025;
+  --hd-btn-bd: #C2E8FF;
+  --hd-btn-hover: #FFFFFF;
+}
+
+body { background: var(--paper); }
+main { position: relative; isolation: isolate; }
+main::before {
+  content: '';
+  position: fixed;
+  inset: 10% 0 0;
+  z-index: 0;
+  pointer-events: none;
+  background: url('/branding/aoa-50.png') center / min(44vw, 520px) no-repeat;
+  opacity: 0.055;
+}
+main > * { position: relative; z-index: 1; }
+.site-header { position: sticky; top: 0; background: var(--navy); box-shadow: 0 8px 30px rgba(1,16,37,.14); }
+.pill-nav { border: 0; background: transparent; }
+.brand-mark { gap: 9px; }
+.brand-mark .brand-logo {
+  width: 72px;
+  height: 72px;
+  padding: 6px;
+  object-fit: contain;
+  background: #FFFFFF;
+  border: 1px solid var(--sky-blue);
+  border-radius: 14px;
+  box-shadow: 0 5px 18px rgba(0,0,0,.16);
+  filter: none;
+}
+.brand-mark .brand-logo-50 { width: 88px; }
+html[data-hnav="pill"] .nav-link { color: var(--sky-blue); transition: background .22s ease, color .22s ease, transform .22s ease; }
+html[data-hnav="pill"] .nav-link:hover { background: rgba(194,232,255,.14); color: white; transform: translateY(-2px); }
+html[data-hnav="pill"] .nav-link.active { background: var(--sky-blue); color: var(--navy); }
+.nav-login-btn, .nav-user-pill { transition: background .22s ease, transform .22s ease, box-shadow .22s ease; }
+.nav-login-btn:hover, .nav-user-pill:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(0,0,0,.18); }
+.site-header .hamburger-btn { background: transparent; border-color: var(--soft-blue); color: var(--sky-blue); }
+
+html[data-hero="journey"] {
+  --hero-bg: #052659;
+  --hero-fg: #FFFFFF;
+  --hero-rule: #C2E8FF;
+  --hero-btn-bg: #C2E8FF;
+  --hero-btn-fg: #011025;
+  --hero-btn-bd: #C2E8FF;
+  --hero-btn-hover: #FFFFFF;
+}
+html[data-hero="journey"] .mh-hero {
+  overflow: hidden;
+  background: linear-gradient(125deg, #011025 0%, #052659 57%, #5482B4 140%);
+  color: white;
+  padding: clamp(54px, 7vw, 106px) 0 clamp(68px, 8vw, 110px);
+}
+html[data-hero="journey"] .mh-hero::before {
+  content: '';
+  position: absolute;
+  width: min(44vw, 600px);
+  aspect-ratio: 700 / 577;
+  right: -5%;
+  top: 5%;
+  background: url('/branding/aoa-50.png') center / contain no-repeat;
+  opacity: .12;
+  pointer-events: none;
+}
+html[data-hero="journey"] .mh-hero::after {
+  content: '';
+  position: absolute;
+  inset: auto -12% -55% 30%;
+  height: 90%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(194,232,255,.25), transparent 65%);
+  pointer-events: none;
+}
+html[data-hero="journey"] .mh-hero-grid { position: relative; z-index: 2; }
+html[data-hero="journey"] .mh-copy { animation: hero-enter .8s ease-out both; }
+html[data-hero="journey"] .mh-eyebrow { display: inline-flex; align-items: center; gap: 10px; color: var(--sky-blue); font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.mh-eyebrow-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sky-blue); box-shadow: 0 0 0 6px rgba(194,232,255,.14); }
+html[data-hero="journey"] .mh-title { color: #FFFFFF; font-weight: 700; line-height: 1.02; letter-spacing: -.045em; text-wrap: balance; text-shadow: 0 4px 26px rgba(1,16,37,.22); }
+html[data-hero="journey"] .mh-slogan { color: var(--sky-blue); font-style: normal; font-weight: 600; letter-spacing: -.02em; }
+html[data-hero="journey"] .mh-lead { color: #E8F3FC; }
+.mh-btn { transition: transform .22s ease, box-shadow .22s ease, background .22s ease; }
+.mh-btn:hover { transform: translateY(-3px); box-shadow: 0 12px 24px rgba(1,16,37,.2); }
+html[data-hero="journey"] .mh-btn-soft { color: #fff; border-color: var(--soft-blue); }
+html[data-hero="journey"] .mh-btn-soft:hover { background: rgba(194,232,255,.15); }
+html[data-hero="journey"] .mh-visual { display: block; width: 100%; max-width: none; margin: 0; animation: hero-enter .8s .15s ease-out both; }
+.mh-showcase { position: relative; padding: 10px; border: 1px solid rgba(194,232,255,.35); border-radius: 24px; background: rgba(194,232,255,.1); box-shadow: 0 30px 70px rgba(1,16,37,.35); }
+.mh-showcase-image { position: relative; height: clamp(300px, 35vw, 460px); overflow: hidden; border-radius: 17px; background: var(--deep-blue); }
+.mh-showcase-image img { width: 100%; height: 100%; object-fit: cover; animation: photo-enter .65s ease-out both; }
+.mh-showcase-image::after { content: ''; position: absolute; inset: 45% 0 0; background: linear-gradient(transparent, rgba(1,16,37,.22)); pointer-events: none; }
+.mh-showcase-tag { position: absolute; z-index: 1; top: 16px; right: 16px; padding: 7px 12px; border-radius: 999px; background: rgba(1,16,37,.82); color: var(--sky-blue); font-size: 12px; font-weight: 700; letter-spacing: .03em; }
+.mh-showcase-foot { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 18px 12px 10px; }
+.mh-showcase-foot strong { display: block; color: white; font-size: 16px; line-height: 1.25; }
+.mh-showcase-foot span { display: block; color: var(--sky-blue); font-size: 12px; margin-top: 4px; }
+.mh-showcase-controls { display: flex; align-items: center; gap: 7px; }
+.mh-showcase-controls button { width: 9px; height: 9px; padding: 0; border: 0; border-radius: 999px; background: var(--soft-blue); cursor: pointer; transition: width .22s ease, background .22s ease; }
+.mh-showcase-controls button.active { width: 25px; background: var(--sky-blue); }
+.mh-showcase-controls .mh-showcase-pause { width: 26px; height: 26px; margin-left: 5px; border: 1px solid var(--soft-blue); background: transparent; color: var(--sky-blue); font-size: 12px; line-height: 1; }
+.mh-showcase-controls button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+
+html[data-hero="journey"] .mh-actions { margin-top: clamp(44px, 6vw, 80px); }
+html[data-hero="journey"] .mh-action { padding: 24px 24px 27px; border: 1px solid var(--border-card); border-radius: 16px; background: white; box-shadow: 0 9px 28px rgba(5,38,89,.05); transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+html[data-hero="journey"] .mh-action:hover { transform: translateY(-7px); border-color: var(--mid-blue); box-shadow: 0 18px 34px rgba(5,38,89,.13); }
+html[data-hero="journey"] .mh-action::before { color: var(--mid-blue); margin-bottom: 22px; font-weight: 700; }
+html[data-hero="journey"] .mh-action strong { color: var(--deep-blue); }
+.mh-numbers { border-color: var(--soft-blue); }
+.mh-numbers dd { color: var(--deep-blue); }
+html[data-hero="journey"] .mh-room { border-top-color: var(--mid-blue); transition: transform .25s ease, border-color .25s ease; }
+html[data-hero="journey"] .mh-room:hover { transform: translateX(5px); border-color: var(--deep-blue); }
+html[data-hero="journey"] .mh-room h3 { color: var(--deep-blue); }
+.mh-strip-item img { transition: transform .35s ease, filter .35s ease; }
+.mh-strip-item:hover img { transform: scale(1.04); filter: saturate(1.1); }
+.mh-company { transition: transform .22s ease, background .22s ease; }
+.mh-company:hover { transform: translateY(-3px); background: var(--surface-sunk); }
+
+.watermark-section::before { background-image: url('/branding/aoa-50.png'); opacity: .065; }
+.history-sources { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border-card); color: var(--text-muted); font-size: 13px; }
+.history-sources strong { color: var(--deep-blue); }
+.history-sources ul { display: flex; flex-wrap: wrap; gap: 6px 22px; list-style: none; margin-top: 7px; }
+.history-sources a { color: var(--deep-blue); text-decoration: underline; text-underline-offset: 3px; }
+.bylaw-pdf-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.bylaw-pdf-head h2 { margin: 0; }
+.bylaw-pdf-link { flex-shrink: 0; }
+.site-footer { position: relative; overflow: hidden; background: var(--navy); border-top-color: var(--mid-blue); }
+.site-footer::before { content: ''; position: absolute; width: 340px; height: 290px; right: -40px; bottom: -60px; background: url('/branding/aoa-50.png') center / contain no-repeat; opacity: .08; pointer-events: none; }
+.site-footer > .container { position: relative; }
+html[data-hero="journey"] .call-band { background: linear-gradient(110deg, #C2E8FF, #7EA0C5); }
+html[data-hero="journey"] .call-band h2 { color: var(--navy); }
+html[data-hero="journey"] .call-band p { color: var(--deep-blue); }
+html[data-title="journey"] .section-title { font-weight: 700; line-height: 1.05; letter-spacing: -.04em; }
+
+.reveal-ready { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s ease; }
+.reveal-ready.is-visible { opacity: 1; transform: translateY(0); }
+@keyframes hero-enter { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes photo-enter { from { opacity: .6; transform: scale(1.035); } to { opacity: 1; transform: scale(1); } }
+
+@media (max-width: 900px) {
+  html[data-hero="journey"] .mh-hero-grid { grid-template-columns: 1fr; }
+  html[data-hero="journey"] .mh-visual { max-width: 620px; }
+  html[data-hero="journey"] .mh-hero::before { width: 65vw; opacity: .08; }
+}
+@media (max-width: 1200px) {
+  .brand-mark .brand-logo { width: 60px; height: 60px; padding: 5px; }
+  .brand-mark .brand-logo-50 { width: 74px; }
+}
+@media (max-width: 640px) {
+  .brand-mark { gap: 5px; }
+  .brand-mark .brand-logo { width: 44px; height: 44px; padding: 3px; border-radius: 9px; }
+  .brand-mark .brand-logo-50 { width: 56px; }
+  html[data-hero="journey"] .mh-hero { padding: 44px 0 58px; }
+  html[data-hero="journey"] .mh-title { font-size: clamp(42px, 13vw, 68px); }
+  .mh-showcase-image { height: 300px; }
+  .mh-showcase-foot { align-items: flex-start; }
+  .mh-showcase-foot span { max-width: 210px; }
+  html[data-hero="journey"] .mh-action { padding: 20px; }
+  main::before { background-size: 75vw; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  .reveal-ready { opacity: 1; transform: none; }
+}
