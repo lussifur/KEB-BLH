@@ -115,10 +115,10 @@ function ApplyForm({ user }) {
             <div className="apply-fees">
               <div className="section-label">Membership fee</div>
               <div className="price-box">
-                {fees.data.fees.filter((f) => f.isMandatory).map((f) => <div className="row" key={f.code}><span>{f.label}</span><span>{formatINR(f.amountPaise)}</span></div>)}
-                <div className="row total"><span>Total</span><span>{formatINR(fees.data.totalPaise)}</span></div>
+                {fees.data.fees.map((f) => <div className="row" key={f.code}><span>{f.label}{!f.isMandatory && ' (optional)'}</span><span>{formatINR(f.amountPaise)}</span></div>)}
+                <div className="row total"><span>Required fee total</span><span>{formatINR(fees.data.totalPaise)}</span></div>
               </div>
-              <small className="field-hint">The office confirms the exact amount when it approves your application.</small>
+              <small className="field-hint">Optional funds are not included in the required total. The office confirms the exact amount when it approves your application.</small>
             </div>
           )}
         </div>
@@ -169,7 +169,7 @@ function ApplyForm({ user }) {
           <div className="section-label">Declaration</div>
           <label className="check-row">
             <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-            <span>I declare that the particulars above are true, and I agree to abide by the Bye-Laws of the Association.</span>
+            <span>I declare that the particulars above are true, agree to abide by the Bye-Laws of the Association, and undertake to pay any remaining Life Membership fee in one lump sum.</span>
           </label>
           <div className="form-grid">
             {text('declarationPlace', 'Place')}

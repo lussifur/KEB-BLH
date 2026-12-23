@@ -20,16 +20,42 @@ export default function Fees() {
   };
 
   const save = async () => {
-    setError(''); setBusy(true);
-    try {
-      if (edit.id) {
-        await apiRequest(`/admin/fees/${edit.id}`, { method: 'PATCH', body: JSON.stringify({
-          label: form.label, amount: Number(form.amount), isMandatory: form.isMandatory, isActive: form.isActive, reason: form.reason,
-        }) });
-      } else {
-        await apiRequest('/admin/fees', { method: 'POST', body: JSON.stringify({ label: form.label, amount: Number(form.amount), isMandatory: form.isMandatory }) });
+    setError('');
+    const prev = data.data;
+    const targetEdit = edit;
+    const payload = targetEdit.id
+      ? { label: form.label, amount: Number(form.amount), isMandatory: form.isMandatory, isActive: form.isActive, reason: form.reason }
+      : { label: form.label, amount: Number(form.amount), isMandatory: form.isMandatory };
+
+    if (targetEdit.id && prev) {
+      const nextPaise = Math.round(Number(form.amount) * 100);
+      const nextFees = prev.fees.map((f) =>
+        f.id === targetEdit.id
+          ? { ...f, label: form.label, amountPaise: nextPaise, isMandatory: Boolean(form.isMandatory), isActive: Boolean(form.isActive) }
+          : f
+      );
+      data.setData({
+        ...prev,
+        fees: nextFees,
+        totalPaise: nextFees.filter((f) => f.isActive && f.isMandatory).reduce((s, f) => s + f.amountPaise, 0),
+      });
+      setEdit(null);
+      try {
+        await apiRequest(`/admin/fees/${targetEdit.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+        data.reload();
+      } catch (err) {
+        data.setData(prev);
+        setEdit(targetEdit);
+        setError(`${err.message} Reverted changes.`);
       }
-      setEdit(null); data.reload();
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await apiRequest('/admin/fees', { method: 'POST', body: JSON.stringify(payload) });
+      setEdit(null);
+      data.reload();
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
 

@@ -6,7 +6,7 @@ import { Notice } from '../components/ui';
 
 export default function GuestRoom() {
   const [searchParams] = useSearchParams();
-  const initialBookingType = ['hall', 'hall_with_dining'].includes(searchParams.get('type')) ? searchParams.get('type') : 'room';
+  const initialBookingType = searchParams.get('type') === 'hall_with_dining' ? 'hall_with_dining' : 'hall';
   const site = useSite();
   const [result, setResult] = useState(null);
   const [copied, setCopied] = useState(false);
@@ -16,8 +16,8 @@ export default function GuestRoom() {
     <section className="section">
       <div className="container" style={{ maxWidth: 820 }}>
         <div className="section-header">
-          <h1 className="section-title">Guest Room or Hall Application</h1>
-          <p className="section-desc">No login needed. Guests pay the full public rate. The office confirms availability before payment.</p>
+          <h1 className="section-title">Public Hall Application</h1>
+          <p className="section-desc">Public bookings are for halls and dining only. Rooms are for signed-in members. Others pay the full rate.</p>
         </div>
         {result ? (
           <div className="white-panel">

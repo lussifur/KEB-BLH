@@ -8,9 +8,20 @@ export default function Inquiries() {
   const { reloadOverview } = useOutletContext();
   const list = useApi('/admin/inquiries');
   const [error, setError] = useState('');
-  const setStatus = async (i, status) => {
-    try { await apiRequest(`/admin/inquiries/${i.id}`, { method: 'PATCH', body: JSON.stringify({ status }) }); list.reload(); reloadOverview(); } catch (err) { setError(err.message); }
+
+  const setStatus = async (inquiry, status) => {
+    const previous = list.data;
+    setError('');
+    list.setData((cur) => (cur || []).map((row) => (row.id === inquiry.id ? { ...row, status } : row)));
+    try {
+      await apiRequest(`/admin/inquiries/${inquiry.id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+      reloadOverview();
+    } catch (err) {
+      list.setData(previous);
+      setError(`${err.message} Status reverted.`);
+    }
   };
+
   return (
     <>
       <div className="page-head"><div><h1>Inquiries</h1><p>Messages from the Contact page.</p></div></div>

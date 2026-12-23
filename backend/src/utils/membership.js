@@ -15,7 +15,9 @@ import { audit } from './settings.js';
 // The six fixed columns on the application mirror these fee codes (the office record of the paper form).
 export const FEE_COLUMN_BY_CODE = {
   admission_fee: 'admission_fee_paise',
+  total_fee: 'admission_fee_paise', // legacy live schedule label: Admin fee
   life_membership_fee: 'life_membership_fee_paise',
+  life_member_fee: 'life_membership_fee_paise', // legacy live schedule label: Life Member fee
   benevolent_fund: 'benevolent_fund_paise',
   annual_subscription: 'annual_subscription_paise',
   building_fund: 'building_fund_paise',

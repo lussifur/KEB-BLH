@@ -3,28 +3,29 @@ import { apiRequest } from '../services/api';
 import { resetSiteCache } from '../hooks';
 import { Notice } from './ui';
 
-/** ON/OFF switch for online payments. Shown to both Admin and Master Admin. */
+/** ON/OFF switch for online payments with optimistic UI and automatic rollback on failure. */
 export default function GatewaySwitch({ enabled, onChange }) {
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
   const toggle = async () => {
-    setBusy(true);
+    const previous = enabled;
+    const next = !previous;
     setError('');
-    setMessage('');
+    setMessage(next ? 'Online payment gateway is now ON.' : 'Online payment gateway is now OFF.');
+    onChange(next);
     try {
       const data = await apiRequest('/admin/settings/payment-gateway', {
         method: 'PATCH',
-        body: JSON.stringify({ enabled: !enabled }),
+        body: JSON.stringify({ enabled: next }),
       });
       resetSiteCache();
       setMessage(data.message);
       onChange(data.paymentGatewayEnabled);
     } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
+      onChange(previous);
+      setMessage('');
+      setError(`${err.message} Reverted switch.`);
     }
   };
 
@@ -35,7 +36,7 @@ export default function GatewaySwitch({ enabled, onChange }) {
           <div>
             <h3 style={{ fontSize: 17 }}>Online Payment Gateway</h3>
             <p style={{ fontSize: 13, color: 'var(--text-muted)', maxWidth: 520 }}>
-              When OFF, members cannot pay online and the office records payments (cash, UPI, cheque, bank transfer) instead.
+              When OFF, the demo checkout is unavailable. Configured UPI room QR codes remain available; the office records those payments after verification.
               When ON, members and public guests with confirmed hall events can use the demo online checkout.
             </p>
           </div>
@@ -48,7 +49,6 @@ export default function GatewaySwitch({ enabled, onChange }) {
             role="switch"
             aria-checked={enabled}
             aria-label="Payment gateway"
-            disabled={busy}
             onClick={toggle}
           />
         </div>

@@ -23,7 +23,7 @@ const FIELD_LABEL = {
 const BLANK = {
   memberNo: '', fullName: '', serviceStatus: 'working', designation: '', workplace: '', companyId: '', academicQualification: '',
   dateOfBirth: '', aadhaar: '', pan: '', serviceJoiningDate: '', aaoReportingDate: '',
-  officeAddress: '', officePhone: '', officeMobile: '',
+  officeAddress: '', officePhone: '', officeMobile: '', officeEmail: '',
   residentialAddress: '', residentialPhone: '', mobile: '', email: '',
   duesStatus: 'unknown', duesAmount: '', duesNote: '', isActive: true,
 };
@@ -32,7 +32,7 @@ const toForm = (r) => ({
   id: r.id, memberNo: r.memberNo, fullName: r.fullName, serviceStatus: r.serviceStatus, designation: r.designation, workplace: r.workplace,
   companyId: r.companyId ?? '', academicQualification: r.academicQualification, dateOfBirth: r.dateOfBirth, aadhaar: '', pan: '',
   serviceJoiningDate: r.serviceJoiningDate, aaoReportingDate: r.aaoReportingDate,
-  officeAddress: r.officeAddress, officePhone: r.officePhone, officeMobile: r.officeMobile,
+  officeAddress: r.officeAddress, officePhone: r.officePhone, officeMobile: r.officeMobile, officeEmail: r.officeEmail,
   residentialAddress: r.residentialAddress, residentialPhone: r.residentialPhone, mobile: r.mobile, email: r.email,
   duesStatus: r.duesStatus, duesAmount: r.duesAmountPaise ? String(r.duesAmountPaise / 100) : '', duesNote: r.duesNote, isActive: r.isActive,
   aadhaarMasked: r.aadhaarMasked, panMasked: r.panMasked, hasPhoto: r.hasPhoto, missingFields: r.missingFields,
@@ -202,6 +202,7 @@ export default function Register() {
               <Field label="Office address" full><textarea className="text-area" rows={2} value={edit.officeAddress} onChange={set('officeAddress')} /></Field>
               <Field label="Office phone (with STD code)"><input className="text-input" value={edit.officePhone} onChange={set('officePhone')} placeholder="080-22212345" /></Field>
               <Field label="Office mobile"><input className="text-input" inputMode="numeric" value={edit.officeMobile} onChange={set('officeMobile')} placeholder="10 digits" /></Field>
+              <Field label="Office email"><input className="text-input" type="email" value={edit.officeEmail} onChange={set('officeEmail')} /></Field>
             </Section>
 
             <Section title="Residential contact information">

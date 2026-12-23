@@ -2,14 +2,11 @@ import { useApi } from '../hooks';
 import { assetUrl } from '../services/api';
 import { Empty, Loading, Notice } from '../components/ui';
 
-export const GROUPS = [
+const OFFICE_GROUPS = [
   ['office_bearer', 'Office Bearers'],
   ['vice_president', 'Vice Presidents'],
   ['organizing_secretary', 'Organizing Secretaries'],
-  ['leadership', 'Chairpersons, Managing Directors and Wholetime Directors'],
-  ['general_manager', 'General Managers (A & HR)'],
-  ['company_secretary', 'Company Secretaries'],
-  ['cec_member', 'CEC Members'],
+  ['cec_member', 'Central Executive Committee Members'],
   ['circle_member', 'Circle Executive Committee Members'],
   ['special_invitee', 'Special Invitees'],
 ];
@@ -17,7 +14,9 @@ export const GROUPS = [
 export function PersonCard({ p }) {
   return (
     <div className="person-card">
-      {p.photoUrl ? <img className="person-photo" src={assetUrl(p.photoUrl)} alt={p.fullName} /> : <div className="person-photo">{p.fullName.charAt(0)}</div>}
+      <div className="person-photo-wrap">
+        {p.photoUrl ? <img className="person-photo" src={assetUrl(p.photoUrl)} alt={p.fullName} loading="lazy" decoding="async" width="240" height="240" /> : <div className="person-photo">{p.fullName.charAt(0)}</div>}
+      </div>
       <div className="person-body">
         <strong>{p.fullName}</strong>
         <small>{p.designation}</small>
@@ -30,15 +29,15 @@ export function PersonCard({ p }) {
   );
 }
 
-export default function OfficeBearers() {
+export function PeopleDirectory({ title, groups, emptyMessage }) {
   const { data, loading, error } = useApi('/office-bearers');
   return (
     <section className="section">
       <div className="container">
-        <div className="section-header"><h1 className="section-title">Office Bearers</h1></div>
+        <div className="section-header"><h1 className="section-title">{title}</h1></div>
         <Notice tone="error">{error}</Notice>
-        {loading ? <Loading /> : !data?.length ? <Empty>Office bearers will be listed here soon.</Empty> : (
-          GROUPS.map(([key, label]) => {
+        {loading ? <Loading /> : !data?.some((person) => groups.some(([key]) => person.category === key)) ? <Empty>{emptyMessage}</Empty> : (
+          groups.map(([key, label]) => {
             const list = data.filter((p) => p.category === key);
             if (!list.length) return null;
             return (
@@ -52,4 +51,8 @@ export default function OfficeBearers() {
       </div>
     </section>
   );
+}
+
+export default function OfficeBearers() {
+  return <PeopleDirectory title="Office Bearers" groups={OFFICE_GROUPS} emptyMessage="Office bearers will be listed here soon." />;
 }

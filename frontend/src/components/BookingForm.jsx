@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { apiRequest, formatINR } from '../services/api';
 import { useApi } from '../hooks';
 import { Field, Loading, Notice, toLocalInput } from './ui';
@@ -23,7 +24,8 @@ const defaultStart = () => {
 export default function BookingForm({ mode, onDone, discountPercent = 0, diningAlone = false, initialBookingType = 'room' }) {
   const isGuest = mode === 'guest';
   const [form, setForm] = useState({
-    bookingType: initialBookingType, startsAt: toLocalInput(defaultStart()),
+    bookingType: isGuest && initialBookingType === 'room' ? 'hall' : initialBookingType,
+    bookingFor: isGuest ? 'others' : 'member', startsAt: toLocalInput(defaultStart()),
     endsAt: toLocalInput(new Date(defaultStart().getTime() + 86400000)),
     purpose: '', name: '', phone: '', email: '', organization: '',
   });
@@ -68,7 +70,7 @@ export default function BookingForm({ mode, onDone, discountPercent = 0, diningA
   }, [form.bookingType, rooms, roomIds, hall, dining]);
 
   const base = chosen.reduce((s, f) => s + f.publicRatePaise * days, 0);
-  const pct = isGuest ? 0 : discountPercent;
+  const pct = !isGuest && form.bookingFor === 'member' ? discountPercent : 0;
   const discount = Math.round((base * pct) / 100);
 
   const toggleRoom = (r) => {
@@ -80,12 +82,14 @@ export default function BookingForm({ mode, onDone, discountPercent = 0, diningA
     e.preventDefault();
     setError('');
     if (stayError) return setError(stayError);
+    if (isGuest && form.bookingType === 'room') return setError('Room booking is available to signed-in members only.');
     if (form.bookingType === 'room' && roomIds.length === 0) return setError('Select at least one room.');
     if (chosen.some((f) => f.available === false)) return setError('The selected hall is already booked for these dates.');
     setBusy(true);
     try {
       const body = {
         bookingType: form.bookingType, startsAt: start.toISOString(), endsAt: end.toISOString(), purpose: form.purpose,
+        ...(!isGuest ? { bookingFor: form.bookingFor } : {}),
         ...(form.bookingType === 'room' ? { roomIds } : {}),
         ...(isGuest ? { name: form.name, phone: form.phone, email: form.email, organization: form.organization } : {}),
       };
@@ -112,9 +116,21 @@ export default function BookingForm({ mode, onDone, discountPercent = 0, diningA
         )}
         <Field label="What do you want to book?" required full>
           <select className="select-input" value={form.bookingType} onChange={set('bookingType')}>
-            {Object.entries(TYPE_LABEL).filter(([k]) => k !== 'dining' || diningAlone).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            {Object.entries(TYPE_LABEL).filter(([k]) => (k !== 'room' || !isGuest) && (k !== 'dining' || diningAlone)).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </Field>
+        <div className="field field-full">
+          <span className="input-label">Booking for <span className="req">*</span></span>
+          <div className="booking-audience" role="group" aria-label="Booking for">
+            {isGuest ? (
+              <Link to={`/book?type=${form.bookingType}`} className="booking-audience-option">Member</Link>
+            ) : (
+              <button type="button" className="booking-audience-option" aria-pressed={form.bookingFor === 'member'} onClick={() => setForm((f) => ({ ...f, bookingFor: 'member' }))}>Member</button>
+            )}
+            <button type="button" className="booking-audience-option" aria-pressed={form.bookingFor === 'others'} onClick={() => setForm((f) => ({ ...f, bookingFor: 'others' }))}>Others</button>
+          </div>
+          <small className="field-hint">{isGuest ? 'Sign in as a member to book at the member rate.' : form.bookingFor === 'member' ? 'Member discount applies.' : 'Full rate applies. No member discount.'}</small>
+        </div>
         <Field label="Check-in" required><input className="text-input" type="datetime-local" value={form.startsAt} onChange={set('startsAt')} required /></Field>
         <Field label="Check-out" required hint="Stay must be 24 hours to 7 days."><input className="text-input" type="datetime-local" value={form.endsAt} onChange={set('endsAt')} required /></Field>
       </div>
@@ -151,7 +167,9 @@ export default function BookingForm({ mode, onDone, discountPercent = 0, diningA
         {pct > 0 && <div className="row"><span>Member discount ({pct}%)</span><span>− {formatINR(discount)}</span></div>}
         <div className="row total"><span>Estimated total</span><span>{formatINR(base - discount)}</span></div>
         <small style={{ color: 'var(--text-muted)' }}>
-          Estimate only. The office confirms availability and the final amount; staff hours are 8:00 AM to 6:00 PM.
+          {form.bookingType === 'room'
+            ? 'After submitting, scan the UPI QR to pay and upload your payment screenshot. Once approved by the office, you receive your confirmation receipt and Check-in QR.'
+            : 'Estimate only. The office confirms availability and the final amount; staff hours are 8:00 AM to 6:00 PM.'}
         </small>
       </div>
 

@@ -17,6 +17,7 @@ import {
   todayISO,
 } from '../utils/helpers.js';
 import { audit } from '../utils/settings.js';
+import { cachedPublic } from '../utils/publicCache.js';
 import { removeStored, saveImage, uploadSingle } from '../utils/upload.js';
 
 const router = Router();
@@ -29,15 +30,26 @@ const requireUuid = (id, label) => {
 };
 
 // ------------------------------------------------------------------ gallery
+async function resolveGalleryAlbum(client, category) {
+  let album = (await client.query('SELECT id FROM gallery_albums WHERE category = $1 ORDER BY created_at LIMIT 1', [category])).rows[0];
+  if (!album) {
+    album = (await client.query('INSERT INTO gallery_albums (title, category) VALUES ($1, $1) RETURNING id', [category])).rows[0];
+  }
+  return album.id;
+}
+
 router.get(
   '/gallery',
   asyncHandler(async (_req, res) => {
-    const { rows } = await query(
-      `SELECT m.id, m.image_url, m.caption, m.taken_on, a.category
-         FROM gallery_media m JOIN gallery_albums a ON a.id = m.album_id
-        ORDER BY m.taken_on DESC NULLS LAST, m.created_at DESC LIMIT 500`
-    );
-    sendData(res, rows.map((r) => ({ id: r.id, imageUrl: r.image_url, caption: r.caption, takenOn: r.taken_on, category: r.category })));
+    const data = await cachedPublic('admin:gallery', async () => {
+      const { rows } = await query(
+        `SELECT m.id, m.image_url, m.caption, m.taken_on, a.category
+           FROM gallery_media m JOIN gallery_albums a ON a.id = m.album_id
+          ORDER BY m.taken_on DESC NULLS LAST, m.created_at DESC LIMIT 500`
+      );
+      return rows.map((r) => ({ id: r.id, imageUrl: r.image_url, caption: r.caption, takenOn: r.taken_on, category: r.category }));
+    });
+    sendData(res, data);
   })
 );
 
@@ -54,13 +66,10 @@ router.post(
     const img = await saveImage(req.file, 'public');
     try {
       const row = await withTransaction(async (client) => {
-        let album = (await client.query('SELECT id FROM gallery_albums WHERE category = $1 ORDER BY created_at LIMIT 1', [category])).rows[0];
-        if (!album) {
-          album = (await client.query('INSERT INTO gallery_albums (title, category) VALUES ($1, $1) RETURNING id', [category])).rows[0];
-        }
+        const albumId = await resolveGalleryAlbum(client, category);
         const { rows } = await client.query(
           'INSERT INTO gallery_media (album_id, image_url, caption, taken_on) VALUES ($1,$2,$3,$4) RETURNING id',
-          [album.id, img.url, caption, takenOn]
+          [albumId, img.url, caption, takenOn]
         );
         await audit(client, req.user, 'gallery.upload', 'gallery_media', rows[0].id, { category });
         return rows[0];
@@ -68,6 +77,94 @@ router.post(
       sendData(res, { id: row.id, imageUrl: img.url, caption, takenOn, category }, 201);
     } catch (err) {
       await removeStored(img.url);
+      throw err;
+    }
+  })
+);
+
+router.patch(
+  '/gallery/photos/:id',
+  uploadSingle('image'),
+  asyncHandler(async (req, res) => {
+    requireUuid(req.params.id, 'Photo');
+    const b = req.body ?? {};
+    const hasCaption = b.caption !== undefined;
+    const hasCategory = b.category !== undefined;
+    const hasTakenOn = b.takenOn !== undefined;
+    const hasImage = Boolean(req.file);
+    if (!hasCaption && !hasCategory && !hasTakenOn && !hasImage) {
+      throw new AppError(400, 'Nothing to update.', 'VALIDATION');
+    }
+
+    const caption = hasCaption ? optionalText(b.caption, 'Caption', 200) : undefined;
+    const category = hasCategory ? requiredText(b.category, 'Category', 2, 60) : undefined;
+    let takenOn;
+    if (hasTakenOn) {
+      takenOn = str(b.takenOn) ? requiredDate(b.takenOn, 'Photo date') : null;
+      if (takenOn && takenOn > todayISO()) throw new AppError(400, 'Photo date cannot be in the future.', 'VALIDATION');
+    }
+
+    const img = req.file ? await saveImage(req.file, 'public') : null;
+    try {
+      const { oldImageUrl, photo } = await withTransaction(async (client) => {
+        const current = (
+          await client.query(
+            `SELECT m.id, m.album_id, m.image_url, m.caption, m.taken_on, a.category
+               FROM gallery_media m JOIN gallery_albums a ON a.id = m.album_id
+              WHERE m.id = $1 FOR UPDATE OF m`,
+            [req.params.id]
+          )
+        ).rows[0];
+        if (!current) throw new AppError(404, 'Photo not found.', 'NOT_FOUND');
+
+        const sets = [];
+        const params = [req.params.id];
+        const changed = [];
+        const add = (col, val, name) => {
+          params.push(val);
+          sets.push(`${col} = $${params.length}`);
+          changed.push(name);
+        };
+
+        let nextCategory = current.category;
+        if (hasCategory) {
+          if (category !== current.category) {
+            const albumId = await resolveGalleryAlbum(client, category);
+            add('album_id', albumId, 'category');
+          }
+          nextCategory = category;
+        }
+        if (hasCaption) add('caption', caption, 'caption');
+        if (hasTakenOn) add('taken_on', takenOn, 'takenOn');
+        if (img) add('image_url', img.url, 'image');
+
+        let updated = current;
+        if (sets.length) {
+          const { rows } = await client.query(
+            `UPDATE gallery_media SET ${sets.join(', ')} WHERE id = $1 RETURNING id, image_url, caption, taken_on`,
+            params
+          );
+          updated = rows[0];
+        }
+        await audit(client, req.user, 'gallery.update', 'gallery_media', req.params.id, {
+          changed,
+          category: nextCategory,
+        });
+        return {
+          oldImageUrl: current.image_url,
+          photo: {
+            id: updated.id,
+            imageUrl: updated.image_url,
+            caption: updated.caption,
+            takenOn: updated.taken_on,
+            category: nextCategory,
+          },
+        };
+      });
+      if (img && oldImageUrl && oldImageUrl !== img.url) await removeStored(oldImageUrl);
+      sendData(res, photo);
+    } catch (err) {
+      if (img) await removeStored(img.url);
       throw err;
     }
   })
@@ -142,8 +239,11 @@ for (const [slug, cfg] of Object.entries(PEOPLE)) {
   router.get(
     `/${slug}`,
     asyncHandler(async (_req, res) => {
-      const { rows } = await query(`SELECT * FROM ${cfg.table} ORDER BY category, display_order, full_name`);
-      sendData(res, rows.map(personDto));
+      const data = await cachedPublic(`admin:${slug}`, async () => {
+        const { rows } = await query(`SELECT * FROM ${cfg.table} ORDER BY category, display_order, full_name`);
+        return rows.map(personDto);
+      });
+      sendData(res, data);
     })
   );
 
@@ -212,22 +312,39 @@ for (const [slug, cfg] of Object.entries(PEOPLE)) {
 
 // -------------------------------------------------------------- site content
 const TEXT_KEYS = {
+  hero_slide_1_title: 100,
+  hero_slide_1_detail: 160,
+  hero_slide_2_title: 100,
+  hero_slide_2_detail: 160,
+  hero_slide_3_title: 100,
+  hero_slide_3_detail: 160,
+  hero_slide_4_title: 100,
+  hero_slide_4_detail: 160,
   slogan: 150,
-  history_text: 20000,
+  slogan_kn: 150,
   manager_name: 100,
+  manager_name_kn: 100,
   manager_title: 100,
+  manager_title_kn: 100,
   manager_phone: 40,
   manager_email: 120,
   office_address: 300,
+  office_address_kn: 300,
   office_phone: 40,
 };
-const IMAGE_KEYS = ['hero_image_url'];
+const IMAGE_KEYS = [
+  'hero_image_url', 'hero_image_2_url', 'hero_image_3_url', 'hero_image_4_url',
+  'president_image_url', 'founder_president_image_url',
+];
 
 router.get(
   '/site',
   asyncHandler(async (_req, res) => {
-    const { rows } = await query('SELECT key, value FROM site_content');
-    sendData(res, Object.fromEntries(rows.map((r) => [r.key, r.value])));
+    const data = await cachedPublic('admin:site', async () => {
+      const { rows } = await query("SELECT key, value FROM site_content WHERE key NOT IN ('history_text', 'history_text_kn')");
+      return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+    });
+    sendData(res, data);
   })
 );
 
@@ -247,21 +364,23 @@ router.patch(
       throw new AppError(400, 'Enter a valid manager email.', 'VALIDATION');
     }
     await withTransaction(async (client) => {
-      for (const [k, v] of entries) {
-        await client.query(
-          `INSERT INTO site_content (key, value, updated_by, updated_at) VALUES ($1,$2,$3, now())
-           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-          [k, v.trim(), req.user.id]
-        );
-      }
-      await audit(client, req.user, 'site.update', 'site_content', '', { keys: entries.map(([k]) => k) });
+      const keys = entries.map(([k]) => k);
+      const values = entries.map(([, v]) => v.trim());
+      await client.query(
+        `INSERT INTO site_content (key, value, updated_by, updated_at)
+         SELECT k, v, $3, now()
+           FROM UNNEST($1::text[], $2::text[]) AS t(k, v)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+        [keys, values, req.user.id]
+      );
+      await audit(client, req.user, 'site.update', 'site_content', '', { keys });
     });
-    const { rows } = await query('SELECT key, value FROM site_content');
+    const { rows } = await query("SELECT key, value FROM site_content WHERE key NOT IN ('history_text', 'history_text_kn')");
     sendData(res, Object.fromEntries(rows.map((r) => [r.key, r.value])));
   })
 );
 
-// Upload the home-page building photo.
+// Upload home-page photos.
 router.post(
   '/site/image',
   uploadSingle('image'),
@@ -293,7 +412,8 @@ router.delete(
   asyncHandler(async (req, res) => {
     if (!IMAGE_KEYS.includes(req.params.key)) throw new AppError(404, 'Unknown image.', 'NOT_FOUND');
     const old = (await query('SELECT value FROM site_content WHERE key = $1', [req.params.key])).rows[0];
-    await query("UPDATE site_content SET value = '', updated_by = $2, updated_at = now() WHERE key = $1", [
+    await query(`INSERT INTO site_content (key, value, updated_by, updated_at) VALUES ($1, '', $2, now())
+      ON CONFLICT (key) DO UPDATE SET value = '', updated_by = EXCLUDED.updated_by, updated_at = now()`, [
       req.params.key,
       req.user.id,
     ]);
@@ -321,8 +441,11 @@ function bylawBody(value) {
 router.get(
   '/bylaws',
   asyncHandler(async (_req, res) => {
-    const { rows } = await query(`${BYLAW_SELECT} ORDER BY p.page_no`);
-    sendData(res, rows.map(toBylawPage));
+    const data = await cachedPublic('admin:bylaws', async () => {
+      const { rows } = await query(`${BYLAW_SELECT} ORDER BY p.page_no`);
+      return rows.map(toBylawPage);
+    });
+    sendData(res, data);
   })
 );
 

@@ -1,0 +1,114 @@
+/* A compact, consistent header across English and Kannada. */
+.site-header .pill-nav,
+html[lang="kn"] .site-header .pill-nav {
+  max-width: 1440px;
+  min-height: 82px;
+  padding: 10px clamp(18px, 3vw, 42px);
+  gap: clamp(18px, 2.5vw, 36px);
+  flex-wrap: nowrap;
+}
+
+.site-header .brand-mark {
+  gap: 9px;
+  min-width: 0;
+  flex-shrink: 0;
+  text-decoration: none;
+}
+
+.site-header .brand-mark .brand-logo,
+html[lang="kn"] .site-header .brand-mark .brand-logo {
+  width: 48px;
+  height: 48px;
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.site-header .brand-mark .brand-logo-50,
+html[lang="kn"] .site-header .brand-mark .brand-logo-50 {
+  width: 58px;
+}
+
+.brand-wordmark {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 5px;
+  color: var(--sky-blue);
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.brand-wordmark strong { color: #fff; font-size: 14px; font-weight: 700; }
+
+.site-header .nav-links,
+html[lang="en"] .site-header .nav-links,
+html[lang="kn"] .site-header .nav-links {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: center;
+  gap: 4px;
+  order: initial;
+  flex-wrap: nowrap;
+}
+.site-header .nav-link,
+html[lang="kn"] .site-header .nav-link {
+  display: block;
+  padding: 10px 13px;
+  font-size: 13px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.site-header .nav-actions { gap: 12px; flex-shrink: 0; }
+.site-header .nav-login-btn,
+.site-header .nav-user-pill,
+html[lang="kn"] .site-header .nav-login-btn,
+html[lang="kn"] .site-header .nav-user-pill {
+  padding: 9px 16px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.site-header .hamburger-btn,
+html[lang="kn"] .site-header .hamburger-btn {
+  display: inline-flex;
+  width: auto;
+  height: 38px;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.menu-icon { display: inline-flex; flex-direction: column; gap: 3px; }
+.menu-icon span { display: block; width: 14px; height: 1.5px; border-radius: 2px; background: currentColor; }
+
+@media (max-width: 1200px) {
+  .site-header .nav-links,
+  html[lang="en"] .site-header .nav-links,
+  html[lang="kn"] .site-header .nav-links { display: none; }
+  .site-header .brand-wordmark { display: flex; }
+  .site-header .pill-nav,
+  html[lang="kn"] .site-header .pill-nav { justify-content: space-between; }
+}
+@media (max-width: 760px) {
+  .site-header .pill-nav,
+  html[lang="kn"] .site-header .pill-nav { min-height: 68px; padding: 8px 16px; gap: 12px; }
+  .site-header .brand-mark .brand-logo-50,
+  html[lang="kn"] .site-header .brand-mark .brand-logo-50 { display: none; }
+  .site-header .brand-mark .brand-logo,
+  html[lang="kn"] .site-header .brand-mark .brand-logo { width: 42px; height: 42px; }
+  .site-header .nav-actions > .language-switch { display: none; }
+  .site-header .nav-login-btn,
+  .site-header .nav-user-pill,
+  html[lang="kn"] .site-header .nav-login-btn,
+  html[lang="kn"] .site-header .nav-user-pill { display: none; }
+  .site-header .brand-wordmark { font-size: 11px; }
+  .site-header .brand-wordmark strong { font-size: 12px; }
+}
+@media (max-width: 380px) {
+  .site-header .brand-wordmark { max-width: 170px; white-space: normal; }
+}

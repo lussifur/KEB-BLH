@@ -1,5 +1,7 @@
 // All data comes from the live Node.js + PostgreSQL backend.
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5050/api/v1';
+// In development, use Vite's same-origin proxy. This keeps an inherited
+// VITE_API_URL from pointing the browser at an unrelated local port.
+const API_BASE = import.meta.env.DEV ? '/api/v1' : (import.meta.env.VITE_API_URL || 'http://localhost:5050/api/v1');
 export const API_ORIGIN = API_BASE.replace(/\/api\/v1\/?$/, '');
 
 let accessToken = null;
@@ -30,7 +32,7 @@ export const formatDateTime = (value) =>
 
 // One in-flight refresh shared by every caller (React StrictMode fires two on page load).
 let refreshing = null;
-async function refreshSession() {
+export async function refreshSession() {
   if (!refreshing) {
     refreshing = (async () => {
       const res = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
@@ -75,6 +77,11 @@ export async function apiRequest(path, options = {}, retry = true) {
     err.details = json?.error?.errors;
     throw err;
   }
+  if ((options.method || 'GET').toUpperCase() !== 'GET'
+    && (/^\/(admin\/(site|gallery|office-bearers|officials|bylaws|fees|settings|facilities|companies)|master\/(settings|facilities|rates))(\/|$)/.test(path)
+      || /^\/gallery\/photos\/[^/]+\/like(\/|$)/.test(path))) {
+    window.dispatchEvent(new CustomEvent('keb:public-data-changed', { detail: { path } }));
+  }
   return json.data;
 }
 
@@ -83,6 +90,34 @@ export async function apiBlobUrl(path) {
   const res = await authedFetch(path, {}, true);
   if (!res.ok) throw new Error('Image not available.');
   return URL.createObjectURL(await res.blob());
+}
+
+/** Download an authenticated binary file (e.g. .xlsx export) and return export verification headers. */
+export async function apiDownloadFile(path, fallbackFilename = 'export.xlsx') {
+  const res = await authedFetch(path, {}, true);
+  if (!res.ok) {
+    const json = await res.json().catch(() => ({}));
+    throw new Error(json?.error?.message || 'Download failed.');
+  }
+  const blob = await res.blob();
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  const filename = match?.[1] || fallbackFilename;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return {
+    filename,
+    exportToken: res.headers.get('X-Export-Token') || '',
+    checksum: res.headers.get('X-Export-Checksum') || '',
+    count: Number(res.headers.get('X-Export-Count') || 0),
+    scope: res.headers.get('X-Export-Scope') || '',
+  };
 }
 
 /** Build FormData from a plain object, skipping empty values. Files are passed through as-is. */

@@ -33,7 +33,7 @@ export default function RoomsHalls() {
         <h2 style={{ margin: '22px 0 10px' }}>Room and hall capacity</h2>
         <div className="table-wrap" style={{ marginBottom: 20 }}>
           <table className="data-table rate-table">
-            <thead><tr><th>Room type</th><th>Rooms</th><th>Beds / room</th><th>Total beds</th><th>{settings?.ratesConfirmed ? 'Public rate / day' : 'Placeholder rate / day'}</th></tr></thead>
+            <thead><tr><th>Room type</th><th>Rooms</th><th>Beds / room</th><th>Total beds</th><th>{settings?.ratesConfirmed ? 'Base rate / day' : 'Placeholder rate / day'}</th></tr></thead>
             <tbody>
               {Object.entries(groups).map(([k, g]) => <tr key={k}><td>{k}</td><td>{g.count}</td><td>{g.beds}</td><td>{g.count * g.beds}</td><td><strong>{g.rates.size === 1 ? formatINR([...g.rates][0]) : `From ${formatINR(Math.min(...g.rates))}`}</strong></td></tr>)}
               <tr><td><strong>Total</strong></td><td><strong>{rooms.length}</strong></td><td>—</td><td><strong>{totalBeds}</strong></td><td>—</td></tr>
@@ -51,17 +51,20 @@ export default function RoomsHalls() {
         <p style={{ marginTop: 14 }}>The convention hall can be booked alone or with dining. The dining hall seats around 175–200 people at a time.</p>
         <h2 style={{ margin: '28px 0 10px' }}>How a booking works</h2>
         <ul className="prose" style={{ margin: '18px 0', paddingLeft: 20, whiteSpace: 'normal', fontSize: 14 }}>
-          <li>Members sign in and select rooms or an event hall and dates. Public guests use the guest application.</li>
-          <li>The office reviews requests from 8:00 AM to 6:00 PM and confirms availability. Member bookings also require a dues check.</li>
+          <li>Members sign in to book rooms or halls. Public guests can request halls and dining.</li>
+          <li>For room bookings, members scan the UPI QR to pay and share the payment screenshot; once the office approves the room, the confirmation receipt and Check-in/Check-out QR are issued.</li>
+          <li>The office reviews hall requests and room payment screenshots from 8:00 AM to 6:00 PM.</li>
           <li>Hall-with-dining bookings reserve both spaces. Confirmed bookings cannot overlap for the same room or hall.</li>
           <li>A booking can last from 24 hours to 7 days, including both limits.</li>
-          <li>After confirmation, members and public event guests can use the test online checkout when it is switched on, or pay at the office. The booking shows its payment balance and receipts.</li>
-          <li>Association members receive a discount{settings ? ` (currently ${settings.memberDiscountPercent}%)` : ''}; guests pay the full public rate.</li>
+          <li>Confirmed rooms show a UPI QR with the saved total. The office verifies and records UPI payments. Hall payments use the available checkout or the office.</li>
+          <li>Members booking for themselves receive a discount. Bookings for others use the full rate.</li>
+          {settings && <li>Current member discount: <strong>{settings.memberDiscountPercent}%</strong></li>}
         </ul>
         <div className="btn-row">
           <Link className="btn-primary-solid" to="/guest-room?type=hall" style={{ width: 'auto' }}>Book a hall event as guest</Link>
           <Link className="btn-outline" to="/book?type=hall">Book a hall event as member</Link>
-          <Link className="btn-outline" to="/guest-room">Guest Room Application</Link>
+          <Link className="btn-outline" to="/book">Book a room as member</Link>
+          <a className="btn-outline" href="/downloads/keb-member-rooms.apk" download="keb-member-rooms.apk">Download Member App (.apk)</a>
           <Link className="btn-outline" to="/login">Member Login</Link>
         </div>
       </div>

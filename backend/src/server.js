@@ -15,6 +15,7 @@ import masterRoutes from './routes/masterRoutes.js';
 import { PUBLIC_DIR } from './utils/upload.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { asyncHandler, sendData } from './utils/helpers.js';
+import { clearPublicCache } from './utils/publicCache.js';
 
 const app = express();
 
@@ -26,13 +27,15 @@ app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(
   cors({
     origin(origin, callback) {
-      // No Origin header = non-browser client (curl, server-to-server): allow.
-      if (!origin || env.clientUrls.includes(origin)) return callback(null, true);
+      // Allow non-browser clients, bundled mobile APK WebView (file:// / null / capacitor), and configured client URLs.
+      const isMobileAppOrigin = !origin || origin === 'null' || origin.startsWith('file://') || origin === 'capacitor://localhost' || origin === 'http://localhost' || origin === 'https://localhost';
+      if (isMobileAppOrigin || env.clientUrls.includes(origin)) return callback(null, true);
       return callback(new Error(`Origin ${origin} is not allowed by CORS`));
     },
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
+    exposedHeaders: ['Content-Disposition', 'X-Export-Token', 'X-Export-Checksum', 'X-Export-Count', 'X-Export-Scope'],
     maxAge: 600,
   })
 );
@@ -68,6 +71,15 @@ app.get(
 );
 
 // ---------------------------------------------------------------- routes
+app.use(['/api/v1/admin', '/api/v1/master'], (req, res, next) => {
+  const publicEdit = /^\/api\/v1\/(admin\/(site|gallery|office-bearers|officials|bylaws|fees|settings|facilities|companies)|master\/(settings|facilities|rates))(\/|\?|$)/.test(req.originalUrl);
+  if (publicEdit && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    res.on('finish', () => {
+      if (res.statusCode >= 200 && res.statusCode < 400) clearPublicCache();
+    });
+  }
+  next();
+});
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/payments', paymentRoutes);
 app.use('/api/v1/membership', membershipRoutes);

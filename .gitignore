@@ -26,3 +26,9 @@ Thumbs.db
 # Legacy member register and Office temporary files contain personal data.
 MEMBERS OF KPTCL AOA MEMBERS.xlsx
 ~$*.xlsx
+*.eml
+
+# Android signing material and generated build output
+mobile-android/build/
+mobile-android/*.jks
+*.apk.idsig

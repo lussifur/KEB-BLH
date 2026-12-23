@@ -1,6 +1,12 @@
-// The six power-sector companies from the requirements document.
+// The Karnataka power-sector companies and regulator links.
 // The Kannada name is the clickable link (per the brief); `site` is the official website where one was given.
 export const COMPANIES = [
+  {
+    short: 'KPTCL',
+    kannada: 'ಕರ್ನಾಟಕ ವಿದ್ಯುತ್ ಪ್ರಸರಣ ನಿಗಮ ನಿಯಮಿತ',
+    url: 'https://kptcl.karnataka.gov.in/en',
+    site: 'https://kptcl.karnataka.gov.in/en',
+  },
   {
     short: 'BESCOM',
     kannada: 'ಬೆಂಗಳೂರು ವಿದ್ಯುತ್ ಸರಬರಾಜು ಕಂಪನಿ ನಿಯಮಿತ',
@@ -36,5 +42,11 @@ export const COMPANIES = [
     kannada: 'ಪವರ್‌ ಕಂಪನಿ ಆಫ್‌ ಕರ್ನಾಟಕ ಲಿಮಿಟೆಡ್/ ಕರ್ನಾಟಕ ವಿದ್ಯುತ್ ನಿಗಮ ನಿಯಮಿತ',
     url: 'https://share.google/iYBBf4OUbt2mz0TLy',
     site: '',
+  },
+  {
+    short: 'KERC',
+    kannada: 'ಕರ್ನಾಟಕ ವಿದ್ಯುಚ್ಛಕ್ತಿ ನಿಯಂತ್ರಣ ಆಯೋಗ',
+    url: 'https://kerc.karnataka.gov.in/',
+    site: 'https://kerc.karnataka.gov.in/',
   },
 ];

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Navigate, useOutletContext } from 'react-router-dom';
-import { apiRequest, formatDateTime, formatINR } from '../../services/api';
+import { Navigate, useOutletContext, useSearchParams } from 'react-router-dom';
+import { apiDownloadFile, apiRequest, formatDateTime, formatINR } from '../../services/api';
 import { resetSiteCache, useApi } from '../../hooks';
 import { Badge, Field, Loading, Modal, Notice, StatusBadge } from '../../components/ui';
 import GatewaySwitch from '../../components/GatewaySwitch';
+import MasterQrScanner from '../../components/MasterQrScanner';
+import HomeSlidesAdmin from './HomeSlidesAdmin';
 import People from './People';
 
 const RATE_GROUPS = [
@@ -19,17 +21,201 @@ export default function Master() {
 }
 
 function MasterInner() {
-  const [tab, setTab] = useState('controls');
+  const { reloadOverview } = useOutletContext();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const paramTab = searchParams.get('tab');
+  const initialQr = searchParams.get('qr') || '';
+  const [tab, setTab] = useState(paramTab || (initialQr ? 'qr_scanner' : 'controls'));
+
+  useEffect(() => {
+    if (paramTab && paramTab !== tab) setTab(paramTab);
+  }, [paramTab]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const chooseTab = (next) => {
+    setTab(next);
+    if (searchParams.has('tab') || searchParams.has('qr')) {
+      setSearchParams(next === 'controls' ? {} : { tab: next }, { replace: true });
+    }
+  };
+
   return (
     <>
       <div className="page-head"><div><h1>Master admin</h1><p>Controls available only to the master admin.</p></div></div>
-      <div className="tabs">{[['controls', 'Payment & pricing'], ['bearers', 'Office bearer profiles'], ['admins', 'Admin accounts'], ['delete_member', 'Delete member'], ['audit', 'Audit log']].map(([k, l]) => <button key={k} className={`tab ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>{l}</button>)}</div>
+      <div className="tabs">{[['controls', 'Payment & pricing'], ['qr_scanner', 'QR Check-In / Out'], ['bearers', 'Office bearer profiles'], ['home_photos', 'Home slideshow'], ['admins', 'Admin accounts'], ['bookings_data', 'Room bookings & export'], ['delete_member', 'Delete member'], ['audit', 'Audit log']].map(([k, l]) => <button key={k} className={`tab ${tab === k ? 'active' : ''}`} onClick={() => chooseTab(k)}>{l}</button>)}</div>
       {tab === 'controls' && <Controls />}
+      {tab === 'qr_scanner' && <MasterQrScanner initialQr={initialQr} onScanned={() => reloadOverview?.()} />}
       {tab === 'bearers' && <People officeOnly />}
+      {tab === 'home_photos' && <HomeSlidesAdmin />}
       {tab === 'admins' && <Admins />}
+      {tab === 'bookings_data' && <BookingDataPanel reloadOverview={reloadOverview} />}
       {tab === 'delete_member' && <MemberDeletion />}
       {tab === 'audit' && <Audit />}
     </>
+  );
+}
+
+function BookingDataPanel({ reloadOverview }) {
+  const [scope, setScope] = useState('room');
+  const summary = useApi(`/master/bookings/summary?scope=${scope}`);
+  const [exportProof, setExportProof] = useState(null);
+  const [confirmText, setConfirmText] = useState('');
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const d = summary.data;
+  const expectedConfirm = scope === 'room' ? 'DELETE ALL ROOM BOOKINGS' : 'DELETE ALL BOOKINGS';
+  const scopeLabel = scope === 'room' ? 'room booking' : 'all booking';
+  const isExportValid = Boolean(
+    exportProof?.exportToken &&
+    exportProof.scope === scope &&
+    d?.snapshotHash &&
+    exportProof.checksum === d.snapshotHash
+  );
+
+  const changeScope = (nextScope) => {
+    setScope(nextScope);
+    setConfirmText('');
+    setError('');
+    setInfo('');
+  };
+
+  const downloadExcel = async () => {
+    setError('');
+    setInfo('');
+    setBusy(true);
+    try {
+      const res = await apiDownloadFile(`/master/bookings/export?scope=${scope}`, `keb-${scope}-bookings.xlsx`);
+      setExportProof(res);
+      setInfo(`Downloaded ${res.filename} (${res.count} booking${res.count === 1 ? '' : 's'}). Deletion is now unlocked for this snapshot.`);
+      summary.reload();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteAll = async () => {
+    setError('');
+    setInfo('');
+    setBusy(true);
+    try {
+      const res = await apiRequest('/master/bookings', {
+        method: 'DELETE',
+        body: JSON.stringify({ scope, exportToken: exportProof.exportToken, confirmText }),
+      });
+      setExportProof(null);
+      setConfirmText('');
+      setInfo(`Deleted ${res.deletedBookings} booking(s) and ${res.deletedBookingPayments} payment record(s) after verified Excel export.`);
+      summary.reload();
+      reloadOverview?.();
+    } catch (err) {
+      setError(err.message);
+      summary.reload();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="form-stack">
+      <div className="white-panel form-stack">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div>
+            <h3 style={{ margin: 0 }}>Download &amp; manage booking data</h3>
+            <p className="field-hint" style={{ marginTop: 4 }}>
+              Download booking records as an Excel (.xlsx) workbook anytime. Deleting records is unlocked only after downloading a matching Excel backup.
+            </p>
+          </div>
+          <div className="btn-row">
+            <button
+              type="button"
+              className={scope === 'room' ? 'btn-primary-solid btn-sm' : 'btn-outline btn-sm'}
+              style={{ width: 'auto' }}
+              onClick={() => changeScope('room')}
+            >
+              Room bookings only
+            </button>
+            <button
+              type="button"
+              className={scope === 'all' ? 'btn-primary-solid btn-sm' : 'btn-outline btn-sm'}
+              style={{ width: 'auto' }}
+              onClick={() => changeScope('all')}
+            >
+              All bookings (Rooms &amp; Halls)
+            </button>
+          </div>
+        </div>
+
+        <Notice tone="error">{error || summary.error}</Notice>
+        <Notice tone="success">{info}</Notice>
+
+        {summary.loading || !d ? <Loading /> : (
+          <>
+            <div className="reg-stats" style={{ marginBottom: 4 }}>
+              <div><strong>{d.bookingsCount}</strong><span>{scope === 'room' ? 'Room bookings' : 'Total bookings'}</span></div>
+              <div><strong>{d.confirmedCount}</strong><span>Confirmed</span></div>
+              <div><strong>{d.pendingCount}</strong><span>Pending</span></div>
+              <div><strong>{d.paymentsCount}</strong><span>Payment receipts</span></div>
+              <div><strong>{formatINR(d.totalAmountPaise)}</strong><span>Total billed</span></div>
+              <div><strong>{formatINR(d.paidPaise)}</strong><span>Total collected</span></div>
+            </div>
+
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn-primary-solid"
+                style={{ width: 'auto' }}
+                disabled={busy}
+                onClick={downloadExcel}
+              >
+                {busy ? 'Preparing Excel…' : scope === 'room' ? 'Download room bookings (.xlsx)' : 'Download all bookings (.xlsx)'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="white-panel form-stack">
+        <h3>Delete exported {scopeLabel} data</h3>
+        {!d || d.bookingsCount === 0 ? (
+          <Notice tone="info">There are currently no {scopeLabel} records in the database to delete.</Notice>
+        ) : !isExportValid ? (
+          <Notice tone="warn">
+            Deletion is locked. Download the latest Excel (.xlsx) export above first so you have a verified backup of all {d.bookingsCount} record(s).
+          </Notice>
+        ) : (
+          <>
+            <Notice tone="success">
+              Excel backup verified: <strong>{exportProof.filename}</strong> ({exportProof.count} booking(s), checksum <code data-i18n-skip>{exportProof.checksum.slice(0, 12)}</code>).
+            </Notice>
+            <Notice tone="warn">
+              This will permanently delete all {d.bookingsCount} {scopeLabel} record(s) and {d.paymentsCount} linked payment receipt(s) from the database. Type <strong>{expectedConfirm}</strong> below to confirm.
+            </Notice>
+            <Field label={`Type ${expectedConfirm} to confirm`} required>
+              <input
+                className="text-input"
+                value={confirmText}
+                onChange={(e) => setConfirmText(e.target.value)}
+                placeholder={expectedConfirm}
+              />
+            </Field>
+            <div className="btn-row">
+              <button
+                type="button"
+                className="btn-danger"
+                style={{ width: 'fit-content' }}
+                disabled={busy || confirmText.trim().toUpperCase() !== expectedConfirm}
+                onClick={deleteAll}
+              >
+                {busy ? 'Deleting…' : scope === 'room' ? 'Delete all room booking data' : 'Delete all booking data'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -101,11 +287,28 @@ function Controls() {
   if (!s || !facilities.data) return <Loading />;
 
   const saveSettings = async (e) => {
-    e.preventDefault(); setError(''); setInfo('');
+    e.preventDefault();
+    const prevSettings = settings.data;
+    const prevLocal = { ...s };
+    setError('');
+    setInfo('Settings saved.');
+    const payload = {
+      memberDiscountPercent: Number(s.memberDiscountPercent),
+      diningStandaloneAllowed: s.diningStandaloneAllowed,
+      ratesConfirmed: s.ratesConfirmed,
+      upiPayeeVpa: s.upiPayeeVpa,
+      upiPayeeName: s.upiPayeeName,
+    };
+    settings.setData((cur) => (cur ? { ...cur, ...payload } : cur));
     try {
-      await apiRequest('/master/settings', { method: 'PATCH', body: JSON.stringify({ memberDiscountPercent: Number(s.memberDiscountPercent), diningStandaloneAllowed: s.diningStandaloneAllowed, ratesConfirmed: s.ratesConfirmed }) });
-      resetSiteCache(); setInfo('Settings saved.');
-    } catch (err) { setError(err.message); }
+      await apiRequest('/master/settings', { method: 'PATCH', body: JSON.stringify(payload) });
+      resetSiteCache();
+    } catch (err) {
+      settings.setData(prevSettings);
+      setS(prevLocal);
+      setInfo('');
+      setError(`${err.message} Settings reverted.`);
+    }
   };
   const saveRate = async ([key, label]) => {
     setError(''); setInfo('');
@@ -117,7 +320,16 @@ function Controls() {
     } catch (err) { setError(err.message); }
   };
   const toggleActive = async (f) => {
-    try { await apiRequest(`/master/facilities/${f.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: !f.isActive }) }); facilities.reload(); } catch (err) { setError(err.message); }
+    const prevFacilities = facilities.data;
+    const nextActive = !f.isActive;
+    setError('');
+    facilities.setData((cur) => (cur || []).map((row) => (row.id === f.id ? { ...row, isActive: nextActive } : row)));
+    try {
+      await apiRequest(`/master/facilities/${f.id}`, { method: 'PATCH', body: JSON.stringify({ isActive: nextActive }) });
+    } catch (err) {
+      facilities.setData(prevFacilities);
+      setError(`${err.message} Facility toggle reverted.`);
+    }
   };
 
   return (
@@ -128,7 +340,10 @@ function Controls() {
         <h3>Booking rules</h3>
         <div className="form-grid">
           <Field label="Member discount (%)" hint="Applied to association members; guests always pay the full rate."><input className="text-input" type="number" min="0" max="100" value={s.memberDiscountPercent} onChange={(e) => setS({ ...s, memberDiscountPercent: e.target.value })} /></Field>
+          <Field label="UPI ID for room payment QR"><input className="text-input" value={s.upiPayeeVpa || ''} onChange={(e) => setS({ ...s, upiPayeeVpa: e.target.value })} placeholder="association@bank" /></Field>
+          <Field label="UPI payee name"><input className="text-input" value={s.upiPayeeName || ''} onChange={(e) => setS({ ...s, upiPayeeName: e.target.value })} placeholder="Name shown in payment apps" /></Field>
         </div>
+        <p className="field-hint">Room payment QR codes use the exact unpaid booking total. The office must verify UPI payments before recording a receipt.</p>
         <label className="check-row"><input type="checkbox" checked={s.diningStandaloneAllowed} onChange={(e) => setS({ ...s, diningStandaloneAllowed: e.target.checked })} /> Allow the dining hall to be booked on its own</label>
         <label className="check-row"><input type="checkbox" checked={s.ratesConfirmed} onChange={(e) => setS({ ...s, ratesConfirmed: e.target.checked })} /> Rates below are the office-approved prices (removes the “temporary rates” notice)</label>
         <button className="btn-primary-solid" style={{ width: 'auto' }}>Save booking rules</button>

@@ -3,9 +3,11 @@ import { Link } from 'react-router-dom';
 import { useAuth, isAdminRole } from '../context/AuthContext';
 import { apiRequest, formatDate, formatINR } from '../services/api';
 import { useApi } from '../hooks';
-import { AuthImage, Empty, Loading, Notice, ROLE_LABEL, StatusBadge } from '../components/ui';
+import { AuthImage, Empty, Loading, Modal, Notice, ROLE_LABEL, StatusBadge } from '../components/ui';
 import BookingCard from '../components/BookingCard';
+import ConfirmationReceiptModal from '../components/ConfirmationReceipt';
 import PaymentModal from '../components/PaymentModal';
+import UpiQrPanel from '../components/UpiQrPanel';
 
 const STATUS_NOTE = {
   pending: ['warn', 'Your registration is waiting to be verified by an authorized official. You can book once it is verified.'],
@@ -19,6 +21,8 @@ export default function Dashboard() {
   const site = useApi('/site');
   const membership = useApi(isAdminRole(user.role) ? null : '/membership/mine');
   const [paying, setPaying] = useState(null);
+  const [qrBooking, setQrBooking] = useState(null);
+  const [qrReceipt, setQrReceipt] = useState(null);
   const [payingMembership, setPayingMembership] = useState(false);
   const [error, setError] = useState('');
 
@@ -42,6 +46,7 @@ export default function Dashboard() {
           <div><h1>Welcome, {user.fullName}</h1><p>{roleLabel}{user.memberNo ? `, ${user.memberNo}` : ''}</p></div>
           <div className="btn-row">
             {user.accountStatus === 'active' && <Link to="/book" className="btn-primary-solid" style={{ width: 'auto' }}>Book a room or hall</Link>}
+            {user.accountStatus === 'active' && <a href="/downloads/keb-member-rooms.apk" download="keb-member-rooms.apk" className="btn-outline">Member App (.apk)</a>}
             {user.accountStatus !== 'active' && <button className="btn-outline" onClick={() => { reloadUser(); membership.reload(); }}>Refresh status</button>}
             <button className="btn-outline" onClick={logout}>Logout</button>
           </div>
@@ -105,10 +110,19 @@ export default function Dashboard() {
             {bookings.loading ? <Loading /> : !bookings.data?.length ? <Empty>You have no bookings yet.</Empty> : bookings.data.map((b) => (
               <BookingCard key={b.id} booking={b} actions={
                 <>
+                  {b.status === 'pending' && b.bookingType === 'room' && b.balancePaise > 0 && (
+                    <button className="btn-primary-solid btn-sm" style={{ width: 'auto' }} onClick={() => setQrBooking(b)}>
+                      {b.hasPaymentProof ? 'View QR / update screenshot' : 'Pay & upload screenshot'}
+                    </button>
+                  )}
                   {b.status === 'pending' && <button className="btn-outline btn-sm" onClick={() => cancel(b)}>Cancel request</button>}
-                  {b.status === 'confirmed' && b.balancePaise > 0 && (gatewayOn
-                    ? <button className="btn-primary-solid btn-sm" style={{ width: 'auto' }} onClick={() => setPaying(b)}>Pay balance online</button>
-                    : <small style={{ color: 'var(--text-muted)' }}>Online payment is off. Please pay the balance at the office.</small>)}
+                  {b.status === 'confirmed' && b.balancePaise > 0 && (b.bookingType === 'room'
+                    ? (site.data?.settings?.upiQrAvailable
+                      ? <button className="btn-primary-solid btn-sm" style={{ width: 'auto' }} onClick={() => setQrBooking(b)}>Show payment QR</button>
+                      : <small style={{ color: 'var(--text-muted)' }}>UPI QR payment is not configured yet. Please contact the office.</small>)
+                    : (gatewayOn
+                      ? <button className="btn-primary-solid btn-sm" style={{ width: 'auto' }} onClick={() => setPaying(b)}>Pay balance online</button>
+                      : <small style={{ color: 'var(--text-muted)' }}>Online payment is off. Please pay the balance at the office.</small>))}
                 </>
               } />
             ))}
@@ -116,6 +130,24 @@ export default function Dashboard() {
         </div>
       </div>
       {paying && <PaymentModal booking={paying} onClose={() => setPaying(null)} onSuccess={() => bookings.reload()} />}
+      {qrBooking && (
+        <Modal title={qrBooking.status === 'pending' ? 'Pay & upload payment screenshot' : 'Room payment QR'} onClose={() => { setQrBooking(null); bookings.reload(); }}>
+          <UpiQrPanel
+            bookingId={qrBooking.id}
+            initialBooking={qrBooking}
+            onPaid={(booking) => {
+              bookings.reload();
+              setQrBooking(null);
+              setQrReceipt(booking);
+            }}
+            onProofSubmitted={(updated) => {
+              setQrBooking(updated);
+              bookings.reload();
+            }}
+          />
+        </Modal>
+      )}
+      {qrReceipt && <ConfirmationReceiptModal booking={qrReceipt} onClose={() => setQrReceipt(null)} />}
       {payingMembership && m && (
         <PaymentModal membership={{ reference: m.reference, totalPaise: m.totalFeePaise }}
           onClose={() => setPayingMembership(false)} onSuccess={() => { reloadUser(); membership.reload(); }} />

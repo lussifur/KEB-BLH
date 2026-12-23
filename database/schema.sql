@@ -177,6 +177,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   reference             TEXT NOT NULL UNIQUE,
   applicant_type        TEXT NOT NULL CHECK (applicant_type IN ('member', 'guest')),
+  booking_for           TEXT NOT NULL DEFAULT 'member' CHECK (booking_for IN ('member', 'others')),
   user_id               UUID REFERENCES users (id),
   guest_name            TEXT NOT NULL DEFAULT '',
   guest_phone           TEXT NOT NULL DEFAULT '',
@@ -209,6 +210,8 @@ CREATE TABLE IF NOT EXISTS bookings (
 CREATE INDEX IF NOT EXISTS bookings_status_created_idx ON bookings (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS bookings_user_idx ON bookings (user_id, created_at DESC);
 ALTER TABLE bookings ADD COLUMN IF NOT EXISTS guest_access_token_hash TEXT;
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS booking_for TEXT NOT NULL DEFAULT 'member';
+UPDATE bookings SET booking_for = 'others' WHERE applicant_type = 'guest' AND booking_for <> 'others';
 
 CREATE TABLE IF NOT EXISTS booking_facilities (
   booking_id  UUID NOT NULL REFERENCES bookings (id) ON DELETE CASCADE,
@@ -436,6 +439,9 @@ BEGIN
   END IF;
 END $$;
 
+SELECT pg_temp.ensure_constraint('bookings', 'bookings_booking_for_chk',
+  $c$CHECK (booking_for IN ('member', 'others'))$c$);
+
 -- ---------------------------------------------------------------------
 -- companies: the employer/entity a member belongs to (spelling variants in
 -- the legacy list -- "C E S C", "C.E.S.C.", "kPTCL" -- all map to one row)
@@ -463,6 +469,7 @@ ALTER TABLE member_register
   ADD COLUMN IF NOT EXISTS office_address         TEXT,
   ADD COLUMN IF NOT EXISTS office_phone           TEXT,         -- with STD code
   ADD COLUMN IF NOT EXISTS office_mobile          TEXT,
+  ADD COLUMN IF NOT EXISTS office_email           TEXT,
   ADD COLUMN IF NOT EXISTS residential_address    TEXT,
   ADD COLUMN IF NOT EXISTS residential_phone      TEXT,         -- with STD code
   ADD COLUMN IF NOT EXISTS mobile                 TEXT,
@@ -494,6 +501,8 @@ SELECT pg_temp.ensure_constraint('member_register', 'member_register_office_mobi
   $c$CHECK (office_mobile IS NULL OR office_mobile ~ '^[0-9]{10}$')$c$);
 SELECT pg_temp.ensure_constraint('member_register', 'member_register_email_chk',
   $c$CHECK (email IS NULL OR email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$')$c$);
+SELECT pg_temp.ensure_constraint('member_register', 'member_register_office_email_chk',
+  $c$CHECK (office_email IS NULL OR office_email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$')$c$);
 -- Landlines keep their STD code and any separators the member writes.
 SELECT pg_temp.ensure_constraint('member_register', 'member_register_phones_chk',
   $c$CHECK ((office_phone IS NULL OR char_length(office_phone) BETWEEN 6 AND 30)
@@ -783,5 +792,160 @@ CREATE TABLE IF NOT EXISTS bylaw_pages (
   -- DEFERRABLE: pages are renumbered in one statement when a page is added or removed in the middle.
   CONSTRAINT bylaw_pages_page_no_uq UNIQUE (page_no) DEFERRABLE INITIALLY IMMEDIATE
 );
+
+COMMIT;
+
+-- =====================================================================
+-- v7  INDEXES FOR FILTER, SEARCH & SORT + GALLERY LIKES COUNTER
+-- =====================================================================
+BEGIN;
+
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+ALTER TABLE gallery_media
+  ADD COLUMN IF NOT EXISTS likes_count INTEGER NOT NULL DEFAULT 0 CHECK (likes_count >= 0);
+
+-- users: role/status filters, member_no lookups, ILIKE search, photo ref checks
+CREATE INDEX IF NOT EXISTS users_live_role_status_created_idx
+  ON users (role, account_status, created_at DESC) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS users_upper_member_no_live_idx
+  ON users (UPPER(member_no)) WHERE deleted_at IS NULL AND member_no IS NOT NULL;
+CREATE INDEX IF NOT EXISTS users_full_name_trgm_idx
+  ON users USING gin (full_name gin_trgm_ops) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS users_email_trgm_idx
+  ON users USING gin (email gin_trgm_ops) WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS users_member_no_trgm_idx
+  ON users USING gin (member_no gin_trgm_ops) WHERE deleted_at IS NULL AND member_no IS NOT NULL;
+CREATE INDEX IF NOT EXISTS users_photo_path_idx
+  ON users (photo_path) WHERE photo_path IS NOT NULL;
+
+-- member_register: case-insensitive member_no lookups, dues/active filters, ILIKE search, numeric sort
+CREATE INDEX IF NOT EXISTS member_register_upper_member_no_idx
+  ON member_register (UPPER(member_no));
+CREATE INDEX IF NOT EXISTS member_register_active_dues_idx
+  ON member_register (is_active, dues_status);
+CREATE INDEX IF NOT EXISTS member_register_full_name_trgm_idx
+  ON member_register USING gin (full_name gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS member_register_member_no_trgm_idx
+  ON member_register USING gin (member_no gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS member_register_numeric_sort_idx
+  ON member_register ((CASE WHEN member_no ~ '^[0-9]{1,15}$' THEN member_no::bigint END) NULLS LAST, member_no);
+CREATE INDEX IF NOT EXISTS member_register_photo_path_idx
+  ON member_register (photo_path) WHERE photo_path IS NOT NULL;
+
+-- membership_applications: list sorting, user lookup, assigned member_no checks, photo ref checks
+CREATE INDEX IF NOT EXISTS membership_applications_created_idx
+  ON membership_applications (created_at DESC);
+CREATE INDEX IF NOT EXISTS membership_applications_user_created_idx
+  ON membership_applications (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS membership_applications_upper_member_no_idx
+  ON membership_applications (UPPER(assigned_member_no)) WHERE assigned_member_no IS NOT NULL;
+CREATE INDEX IF NOT EXISTS membership_applications_photo_path_idx
+  ON membership_applications (photo_path) WHERE photo_path IS NOT NULL;
+
+-- facilities: active listings, kind picks, room_type bulk rate updates
+CREATE INDEX IF NOT EXISTS facilities_active_sort_idx
+  ON facilities (is_active, sort_order, name);
+CREATE INDEX IF NOT EXISTS facilities_kind_active_sort_idx
+  ON facilities (kind, is_active, sort_order, code);
+CREATE INDEX IF NOT EXISTS facilities_room_type_idx
+  ON facilities (room_type) WHERE room_type IS NOT NULL;
+
+-- bookings: date-overlap checks, upcoming count, admin filters & starts_at sorting
+CREATE INDEX IF NOT EXISTS bookings_confirmed_window_idx
+  ON bookings (starts_at, ends_at) WHERE status = 'confirmed';
+CREATE INDEX IF NOT EXISTS bookings_confirmed_ends_idx
+  ON bookings (ends_at) WHERE status = 'confirmed';
+CREATE INDEX IF NOT EXISTS bookings_status_starts_created_idx
+  ON bookings (status, starts_at ASC, created_at DESC);
+CREATE INDEX IF NOT EXISTS bookings_applicant_type_starts_idx
+  ON bookings (applicant_type, starts_at ASC, created_at DESC);
+
+-- payments: reference lookups & latest captured payment ordering
+CREATE INDEX IF NOT EXISTS payments_ref_status_paid_idx
+  ON payments (reference_type, reference_id, status, paid_at DESC, created_at DESC);
+
+-- office_bearers & officials: public active ordering and admin category ordering
+CREATE INDEX IF NOT EXISTS office_bearers_active_order_idx
+  ON office_bearers (is_active, display_order, full_name);
+CREATE INDEX IF NOT EXISTS office_bearers_admin_sort_idx
+  ON office_bearers (category, display_order, full_name);
+CREATE INDEX IF NOT EXISTS officials_active_order_idx
+  ON officials (is_active, display_order, full_name);
+CREATE INDEX IF NOT EXISTS officials_admin_sort_idx
+  ON officials (category, display_order, full_name);
+
+-- gallery_albums & gallery_media: published album sort, category lookup, media sort
+CREATE INDEX IF NOT EXISTS gallery_albums_published_sort_idx
+  ON gallery_albums (is_published, created_at ASC, title ASC);
+CREATE INDEX IF NOT EXISTS gallery_albums_category_created_idx
+  ON gallery_albums (category, created_at ASC);
+CREATE INDEX IF NOT EXISTS gallery_media_taken_created_idx
+  ON gallery_media (taken_on DESC NULLS LAST, created_at DESC);
+
+-- contact_inquiries: open count and newest-first listing
+CREATE INDEX IF NOT EXISTS contact_inquiries_status_idx
+  ON contact_inquiries (status);
+CREATE INDEX IF NOT EXISTS contact_inquiries_created_idx
+  ON contact_inquiries (created_at DESC);
+
+-- companies & fee_components: active lists and display ordering
+CREATE INDEX IF NOT EXISTS companies_active_sort_idx
+  ON companies (is_active, sort_order, name);
+CREATE INDEX IF NOT EXISTS fee_components_active_sort_idx
+  ON fee_components (is_active, sort_order, id);
+CREATE INDEX IF NOT EXISTS fee_components_sort_idx
+  ON fee_components (sort_order, id);
+
+-- audit_log: member purge lookups
+CREATE INDEX IF NOT EXISTS audit_log_target_id_idx
+  ON audit_log (target_id) WHERE target_id <> '';
+CREATE INDEX IF NOT EXISTS audit_log_actor_id_idx
+  ON audit_log (actor_id) WHERE actor_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS audit_log_member_no_idx
+  ON audit_log ((details->>'memberNo')) WHERE details ? 'memberNo';
+
+COMMIT;
+
+-- =====================================================================
+-- v8  ROOM CHECK-IN / CHECK-OUT QR (Master Admin only; deactivates after checkout)
+-- =====================================================================
+BEGIN;
+
+ALTER TABLE bookings
+  ADD COLUMN IF NOT EXISTS stay_qr_token TEXT,
+  ADD COLUMN IF NOT EXISTS stay_qr_active BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS checked_in_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS checked_in_by UUID,
+  ADD COLUMN IF NOT EXISTS checked_out_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS checked_out_by UUID;
+
+CREATE UNIQUE INDEX IF NOT EXISTS bookings_stay_qr_token_uq
+  ON bookings (stay_qr_token) WHERE stay_qr_token IS NOT NULL;
+
+-- Backfill confirmed room bookings that have not checked out yet.
+UPDATE bookings
+   SET stay_qr_token = 'KEBSTAY-' || encode(gen_random_bytes(16), 'hex'),
+       stay_qr_active = TRUE
+ WHERE booking_type = 'room'
+   AND status = 'confirmed'
+   AND checked_out_at IS NULL
+   AND stay_qr_token IS NULL;
+
+COMMIT;
+
+-- =====================================================================
+-- v9  ROOM PAYMENT SCREENSHOT PROOF (member uploads -> admin approves -> receipt issued)
+-- =====================================================================
+BEGIN;
+
+ALTER TABLE bookings
+  ADD COLUMN IF NOT EXISTS payment_proof_path TEXT,
+  ADD COLUMN IF NOT EXISTS payment_proof_ref TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS payment_proof_note TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS payment_proof_submitted_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS bookings_payment_proof_idx
+  ON bookings (payment_proof_submitted_at DESC) WHERE payment_proof_path IS NOT NULL;
 
 COMMIT;

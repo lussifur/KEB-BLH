@@ -74,7 +74,7 @@ export function StatusBadge({ status }) {
 }
 
 /** Protected image (needs the Bearer token) shown via an object URL. */
-export function AuthImage({ path, alt, className, fallback = null }) {
+export function AuthImage({ path, alt, className, fallback = null, width = 110, height = 136 }) {
   const [src, setSrc] = useState('');
   const [failed, setFailed] = useState(false);
 
@@ -96,8 +96,8 @@ export function AuthImage({ path, alt, className, fallback = null }) {
   }, [path]);
 
   if (failed || !path) return fallback;
-  if (!src) return <div className={`${className || ''} img-loading`} aria-label="Loading image" />;
-  return <img src={src} alt={alt} className={className} />;
+  if (!src) return <div className={`${className || ''} img-loading`} style={{ width, height }} aria-label="Loading image" />;
+  return <img src={src} alt={alt} className={className} width={width} height={height} loading="lazy" decoding="async" />;
 }
 
 /** Route guard: logged-in users with one of `roles` only. */
@@ -105,7 +105,7 @@ export function RequireRole({ roles, children }) {
   const { user, authLoading } = useAuth();
   const location = useLocation();
   if (authLoading) return <Loading text="Loading your portal…" />;
-  if (!user) return <Navigate to={`/login?redirect=${encodeURIComponent(location.pathname)}`} replace />;
+  if (!user) return <Navigate to={`/login?redirect=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   if (!roles.includes(user.role)) return <Navigate to="/" replace />;
   return children;
 }

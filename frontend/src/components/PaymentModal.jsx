@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { apiRequest, formatINR, formatDateTime } from '../services/api';
+import { ConfirmationReceipt } from './ConfirmationReceipt';
 import { Modal, Notice } from './ui';
 
 const METHODS = [
@@ -59,7 +60,7 @@ export default function PaymentModal({ booking, membership, guestAccessToken, on
   };
 
   return (
-    <Modal title={step === 'receipt' ? 'Payment Receipt' : isMembership ? 'Pay membership fee' : 'Pay Online'} onClose={onClose}>
+    <Modal title={step === 'receipt' ? (isMembership ? 'Payment Receipt' : 'Booking Confirmation Receipt') : isMembership ? 'Pay membership fee' : 'Pay Online'} onClose={onClose} wide={step === 'receipt' && !isMembership}>
       <Notice tone="error">{error}</Notice>
       {step === 'review' && (
         <>
@@ -82,19 +83,27 @@ export default function PaymentModal({ booking, membership, guestAccessToken, on
       {step === 'processing' && <p style={{ textAlign: 'center', padding: '28px 0', fontWeight: 700 }}>Verifying payment…</p>}
       {step === 'receipt' && receipt && (
         <div>
-          <div style={{ textAlign: 'center', marginBottom: 14 }}>
-            <h4 style={{ color: 'var(--color-primary)' }}>Payment received</h4>
-            {isMembership && <p style={{ margin: '6px 0 0' }}>The office will now verify your payment. You become a member as soon as it is verified; you will see it on your dashboard.</p>}
-          </div>
-          <div className="kv" style={{ gridTemplateColumns: '1fr' }}>
-            <div>Receipt no: <strong>{receipt.payment.receiptNo}</strong></div>
-            <div>For: <strong>{receipt.payment.referenceTitle}</strong></div>
-            <div>Amount: <strong>{formatINR(receipt.payment.amountPaise)}</strong></div>
-            <div>Paid on: {formatDateTime(receipt.payment.paidAt)}</div>
-            {!isMembership && <div>Balance left: <strong>{formatINR(receipt.booking.balancePaise)}</strong></div>}
-          </div>
-          <div className="btn-row" style={{ marginTop: 16 }}>
-            <button type="button" className="btn-outline" onClick={() => window.print()}>Print</button>
+          {isMembership ? (
+            <>
+              <div style={{ textAlign: 'center', marginBottom: 14 }}>
+                <h4 style={{ color: 'var(--color-primary)' }}>Payment received</h4>
+                <p style={{ margin: '6px 0 0' }}>The office will now verify your payment. You become a member as soon as it is verified; you will see it on your dashboard.</p>
+              </div>
+              <div className="kv" style={{ gridTemplateColumns: '1fr' }}>
+                <div>Receipt no: <strong data-i18n-skip>{receipt.payment.receiptNo}</strong></div>
+                <div>For: <strong data-i18n-skip>{receipt.payment.referenceTitle}</strong></div>
+                <div>Amount: <strong data-i18n-skip>{formatINR(receipt.payment.amountPaise)}</strong></div>
+                <div>Paid on: <span data-i18n-skip>{formatDateTime(receipt.payment.paidAt)}</span></div>
+              </div>
+            </>
+          ) : (
+            <ConfirmationReceipt
+              booking={receipt.booking}
+              initialPaymentId={receipt.booking?.payments?.find((p) => p.receiptNo === receipt.payment.receiptNo)?.id}
+            />
+          )}
+          <div className="btn-row no-print" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
+            <button type="button" className="btn-outline" onClick={() => window.print()}>Print / Save PDF</button>
             <button type="button" className="btn-primary-solid" style={{ width: 'auto' }} onClick={onClose}>Done</button>
           </div>
         </div>

@@ -1,0 +1,764 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>KEB Member Rooms</title>
+  <style>
+    :root {
+      --navy: #011025;
+      --blue: #052659;
+      --mid: #5482B4;
+      --sky: #C2E8FF;
+      --paper: #F3F9FE;
+      --card: #FFFFFF;
+      --border: #BDD3E8;
+      --muted: #385573;
+      --ok: #2E6B3A;
+      --err: #9B2C2C;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--paper); color: var(--navy); line-height: 1.5; padding-bottom: 32px; }
+    header { background: var(--blue); color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 10; }
+    header h1 { font-size: 16px; font-weight: 700; }
+    header small { display: block; font-size: 11px; color: var(--sky); }
+    .hdr-actions { display: flex; gap: 6px; }
+    .hdr-btn { border: 1px solid rgba(194,232,255,.5); background: transparent; color: #fff; border-radius: 999px; padding: 6px 11px; font-size: 12px; font-weight: 600; }
+    main { max-width: 560px; margin: 0 auto; padding: 14px; display: grid; gap: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: grid; gap: 12px; }
+    .tabs { display: flex; gap: 6px; background: #e3eef9; padding: 4px; border-radius: 999px; }
+    .tab { flex: 1; border: 0; background: transparent; border-radius: 999px; padding: 9px 8px; font-weight: 700; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+    .tab.active { background: var(--blue); color: #fff; }
+    label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+    input, select, textarea { width: 100%; padding: 10px 12px; border: 1px solid #7EA0C5; border-radius: 8px; font: inherit; font-size: 14px; background: #fff; }
+    .btn { border: 0; border-radius: 999px; padding: 12px 16px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; text-align: center; text-decoration: none; display: inline-flex; justify-content: center; align-items: center; }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-ok { background: var(--ok); color: #fff; }
+    .btn-danger { background: var(--err); color: #fff; }
+    .btn-outline { background: #fff; color: var(--blue); border: 1.5px solid var(--border); }
+    .btn-sm { padding: 7px 12px; font-size: 12.5px; }
+    .notice { padding: 10px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+    .notice-err { background: #EFDAD3; color: var(--err); border: 1px solid var(--err); }
+    .notice-ok { background: #E3E8D6; color: var(--ok); border: 1px solid var(--ok); }
+    .notice-info { background: #E8F3FC; color: var(--blue); border: 1px solid var(--border); }
+    .notice-warn { background: #FEF3C7; color: #8A5300; border: 1px solid #D97706; }
+    .room-list { display: grid; gap: 8px; }
+    .room-item { display: flex; gap: 10px; align-items: flex-start; border: 1.5px solid var(--border); border-radius: 10px; padding: 10px 12px; background: #fff; }
+    .room-item.selected { border-color: var(--blue); background: #E8F3FC; }
+    .room-item.off { opacity: 0.5; background: #f1f5f9; }
+    .room-item input { width: auto; margin-top: 3px; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1px solid currentColor; }
+    .badge-blue { color: var(--blue); }
+    .badge-green { color: var(--ok); }
+    .badge-amber { color: #8A5300; }
+    .badge-gray { color: #475569; }
+    .scanner-box { position: relative; border-radius: 12px; overflow: hidden; border: 2px solid var(--blue); background: #000; }
+    .scanner-box video { width: 100%; display: block; max-height: 340px; object-fit: cover; }
+    .scanner-guide { position: absolute; inset: 18%; border: 2px dashed rgba(194, 232, 255, 0.92); border-radius: 12px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(1, 16, 37, 0.35); }
+    .qr-box { display: grid; justify-items: center; gap: 8px; padding: 12px; background: #f8fbff; border: 1px solid var(--border); border-radius: 10px; text-align: center; }
+    .qr-box img { width: 190px; height: 190px; background: #fff; padding: 6px; border-radius: 6px; border: 1px solid var(--border); }
+    .row { display: flex; justify-content: space-between; font-size: 13.5px; gap: 8px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>KEB Member Rooms</h1>
+      <small id="hdr-sub">Suvarna Mahotsava · Room Booking</small>
+    </div>
+    <div class="hdr-actions">
+      <button type="button" class="hdr-btn" id="btn-server">Server</button>
+      <button type="button" class="hdr-btn hidden" id="btn-logout">Logout</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="server-panel" class="card hidden">
+      <strong style="font-size:15px;">Portal API Server URL</strong>
+      <label>
+        API Base URL (ends with /api/v1)
+        <input id="api-url-input" type="url" placeholder="http://192.168.1.112:5050/api/v1" />
+        <small style="color:var(--muted);">Keep the phone and Mac on the same Wi-Fi. If the Mac's Wi-Fi address changes, enter its new address here.</small>
+      </label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline btn-sm" id="btn-preset-lan">This Mac (current Wi-Fi)</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-preset-emu">Android Emulator (10.0.2.2)</button>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-save-server">Save &amp; Test</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-close-server">Close</button>
+      </div>
+      <div id="server-msg"></div>
+    </section>
+
+    <section id="login-view" class="card">
+      <h2 style="font-size:18px;">Portal Login</h2>
+      <p style="font-size:13px;color:var(--muted);">Members: sign in with your Life Membership ID or email to book rooms and view your Check-in / Check-out QR. Master Admin: sign in to open the Check-in / Check-out QR Scanner.</p>
+      <div id="login-msg"></div>
+      <form id="login-form" style="display:grid;gap:12px;">
+        <label>Life Membership ID or Email <input id="login-id" required autocomplete="username" /></label>
+        <label>Password <input id="login-pw" type="password" required autocomplete="current-password" /></label>
+        <button type="submit" class="btn btn-primary" id="btn-login">Login</button>
+      </form>
+    </section>
+
+    <section id="app-view" class="hidden" style="display:grid;gap:12px;">
+      <div class="tabs">
+        <button type="button" class="tab hidden" id="tab-btn-scanner" data-tab="scanner">QR Scanner</button>
+        <button type="button" class="tab active" data-tab="book">Book Room</button>
+        <button type="button" class="tab" data-tab="mine">My Bookings &amp; QR</button>
+      </div>
+
+      <div id="tab-scanner" class="card hidden">
+        <div>
+          <strong style="font-size:15px;">Check-In / Check-Out QR Scanner</strong>
+          <p style="font-size:12.5px;color:var(--muted);margin-top:3px;">
+            Master Admin only. Scan a member&apos;s room confirmation QR once to check in, and scan the same QR again at check-out (automatically deactivates QR).
+          </p>
+        </div>
+        <div id="scan-msg"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-scan-camera">Open Camera Scanner</button>
+          <button type="button" class="btn btn-outline btn-sm hidden" id="btn-scan-stop">Stop Camera</button>
+          <label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;">
+            <span>Scan from Camera Photo</span>
+            <input id="scan-photo-input" type="file" accept="image/*" capture="environment" style="display:none;" />
+          </label>
+        </div>
+        <div id="scanner-box" class="scanner-box hidden">
+          <video id="scan-video" playsinline muted></video>
+          <div class="scanner-guide"></div>
+        </div>
+        <canvas id="scan-canvas" style="display:none;"></canvas>
+        <form id="scan-manual-form" style="display:flex;gap:8px;align-items:center;">
+          <input id="scan-manual-input" placeholder="Or paste QR URL / KEBSTAY-… token" style="flex:1;" />
+          <button type="submit" class="btn btn-outline btn-sm" id="btn-scan-check">Check QR</button>
+        </form>
+        <div id="scan-result"></div>
+      </div>
+
+      <div id="tab-book" class="card">
+        <div id="book-msg"></div>
+        <label>Booking for
+          <select id="book-for">
+            <option value="member">Member (member discount applies)</option>
+            <option value="others">Others (full public rate)</option>
+          </select>
+        </label>
+        <label>Check-in <input id="book-start" type="datetime-local" required /></label>
+        <label>Check-out (24h to 7 days) <input id="book-end" type="datetime-local" required /></label>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-check-avail">Check Available Rooms</button>
+        <div id="room-list" class="room-list"></div>
+        <label>Purpose (optional) <input id="book-purpose" maxlength="300" placeholder="Official visit / stay" /></label>
+        <div id="price-summary" class="notice notice-info hidden"></div>
+        <button type="button" class="btn btn-primary" id="btn-submit-book">Confirm Room Booking</button>
+      </div>
+
+      <div id="tab-mine" class="card hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:15px;">My Room Bookings</strong>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-mine">Refresh</button>
+        </div>
+        <div id="mine-msg"></div>
+        <div id="mine-list" style="display:grid;gap:12px;"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="qrcode.bundle.js"></script>
+  <script src="jsqr.bundle.js"></script>
+  <script>
+    (function () {
+      const PACKAGED_LAN_API = 'http://192.168.1.112:5050/api/v1';
+      const OLD_LAN_APIS = [
+        'http://lussifur.local:5050/api/v1',
+        'http://10.139.99.69:5050/api/v1',
+        'http://192.168.0.77:5050/api/v1',
+        'http://192.168.0.70:5050/api/v1',
+      ];
+      const DEFAULT_API = window.location.protocol.startsWith('http')
+        ? ('http://' + (window.location.hostname || 'localhost') + ':5050/api/v1')
+        : PACKAGED_LAN_API;
+      const savedApi = localStorage.getItem('keb_mobile_api');
+      let apiBase = savedApi && !OLD_LAN_APIS.includes(savedApi) ? savedApi : DEFAULT_API;
+      if (savedApi && OLD_LAN_APIS.includes(savedApi)) localStorage.setItem('keb_mobile_api', apiBase);
+      let accessToken = localStorage.getItem('keb_mobile_token') || '';
+      let currentUser = null;
+      let discountPercent = 20;
+      let rooms = [];
+      let selectedRoomIds = [];
+
+      const $ = (id) => document.getElementById(id);
+      const showNotice = (elId, text, tone) => {
+        const el = $(elId);
+        if (!text) { el.innerHTML = ''; return; }
+        el.innerHTML = '<div class="notice notice-' + tone + '">' + escapeHtml(text) + '</div>';
+      };
+      const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const inr = (p) => '₹' + (Number(p || 0) / 100).toLocaleString('en-IN');
+      const fmtDt = (v) => v ? new Date(v).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-';
+      const toLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
+      async function api(path, opts = {}) {
+        const headers = { ...(opts.headers || {}) };
+        if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+        if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
+        let res;
+        try {
+          res = await fetch(apiBase.replace(/\/+$/, '') + path, { ...opts, headers });
+        } catch {
+          $('server-panel').classList.remove('hidden');
+          throw new Error('Cannot reach ' + apiBase + '. Check Wi-Fi or update the Server URL.');
+        }
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json?.error?.message || 'Request failed (' + res.status + ').');
+        return json.data;
+      }
+
+      function webOriginFromApi() {
+        return apiBase.replace(/\/api\/v1\/?$/, '').replace(/:5050$/, ':5173');
+      }
+
+      function setDefaultDates() {
+        const s = new Date(Date.now() + 2 * 86400000);
+        s.setHours(10, 0, 0, 0);
+        const e = new Date(s.getTime() + 86400000);
+        $('book-start').value = toLocal(s);
+        $('book-end').value = toLocal(e);
+      }
+
+      $('api-url-input').value = apiBase;
+      $('btn-preset-lan').onclick = () => { $('api-url-input').value = PACKAGED_LAN_API; };
+      $('btn-preset-emu').onclick = () => { $('api-url-input').value = 'http://10.0.2.2:5050/api/v1'; };
+      $('btn-server').onclick = () => $('server-panel').classList.toggle('hidden');
+      $('btn-close-server').onclick = () => $('server-panel').classList.add('hidden');
+      $('btn-save-server').onclick = async () => {
+        const next = $('api-url-input').value.trim().replace(/\/+$/, '');
+        if (!next) return;
+        apiBase = next;
+        localStorage.setItem('keb_mobile_api', apiBase);
+        try {
+          await api('/health');
+          showNotice('server-msg', 'Connected to ' + apiBase, 'ok');
+        } catch (err) {
+          showNotice('server-msg', 'Could not reach server: ' + err.message, 'err');
+        }
+      };
+
+      function isMasterAdmin() {
+        return currentUser && currentUser.role === 'master_admin';
+      }
+
+      function activateTab(tab) {
+        if (tab === 'scanner' && !isMasterAdmin()) tab = 'book';
+        if (tab !== 'scanner') stopScannerCamera();
+        document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+        $('tab-scanner').classList.toggle('hidden', tab !== 'scanner');
+        $('tab-book').classList.toggle('hidden', tab !== 'book');
+        $('tab-mine').classList.toggle('hidden', tab !== 'mine');
+        if (tab === 'mine') loadMyBookings();
+      }
+
+      function showLoggedIn(user) {
+        currentUser = user;
+        const master = isMasterAdmin();
+        $('hdr-sub').textContent = master
+          ? (user.fullName + ' · Master Admin · QR Scanner')
+          : (user.fullName + (user.memberNo ? ' · ' + user.memberNo : ''));
+        $('tab-btn-scanner').classList.toggle('hidden', !master);
+        $('login-view').classList.add('hidden');
+        $('app-view').classList.remove('hidden');
+        $('btn-logout').classList.remove('hidden');
+        activateTab(master ? 'scanner' : 'book');
+        loadSiteAndAvailability();
+      }
+
+      function showLoggedOut() {
+        stopScannerCamera();
+        currentUser = null;
+        accessToken = '';
+        localStorage.removeItem('keb_mobile_token');
+        $('hdr-sub').textContent = 'Suvarna Mahotsava · Room Booking';
+        $('tab-btn-scanner').classList.add('hidden');
+        $('scan-result').innerHTML = '';
+        showNotice('scan-msg', '', '');
+        $('login-view').classList.remove('hidden');
+        $('app-view').classList.add('hidden');
+        $('btn-logout').classList.add('hidden');
+      }
+
+      $('btn-logout').onclick = () => showLoggedOut();
+
+      $('login-form').onsubmit = async (e) => {
+        e.preventDefault();
+        showNotice('login-msg', '', '');
+        $('btn-login').disabled = true;
+        try {
+          const data = await api('/auth/login', {
+            method: 'POST',
+            body: JSON.stringify({ identifier: $('login-id').value.trim(), password: $('login-pw').value }),
+          });
+          accessToken = data.accessToken;
+          localStorage.setItem('keb_mobile_token', accessToken);
+          showLoggedIn(data.user);
+        } catch (err) {
+          showNotice('login-msg', err.message, 'err');
+        } finally {
+          $('btn-login').disabled = false;
+        }
+      };
+
+      document.querySelectorAll('.tab').forEach((btn) => {
+        btn.onclick = () => activateTab(btn.dataset.tab);
+      });
+
+      // ---------------------------- Master Admin QR Scanner
+      let scanStream = null;
+      let scanRaf = 0;
+      let barcodeDetector = null;
+      let inspectedQr = null;
+
+      function stopScannerCamera() {
+        if (scanRaf) {
+          cancelAnimationFrame(scanRaf);
+          scanRaf = 0;
+        }
+        if (scanStream) {
+          scanStream.getTracks().forEach((t) => t.stop());
+          scanStream = null;
+        }
+        const vid = $('scan-video');
+        if (vid) vid.srcObject = null;
+        $('scanner-box').classList.add('hidden');
+        $('btn-scan-camera').classList.remove('hidden');
+        $('btn-scan-stop').classList.add('hidden');
+      }
+
+      async function decodeQrCanvas(canvas) {
+        if ('BarcodeDetector' in window) {
+          try {
+            if (!barcodeDetector) barcodeDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
+            const found = await barcodeDetector.detect(canvas);
+            if (found && found[0] && found[0].rawValue) return found[0].rawValue;
+          } catch { /* fall back to jsQR */ }
+        }
+        if (window.jsQR) {
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const code = window.jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'dontInvert' });
+          if (code && code.data) return code.data;
+        }
+        return '';
+      }
+
+      function renderInspectedQr() {
+        const host = $('scan-result');
+        if (!inspectedQr || !inspectedQr.booking) {
+          host.innerHTML = '';
+          return;
+        }
+        const b = inspectedQr.booking;
+        const status = inspectedQr.qrStatus;
+        const badge = status === 'ready_checkin'
+          ? '<span class="badge badge-blue">Ready for Check-In</span>'
+          : status === 'ready_checkout'
+            ? '<span class="badge badge-green">Checked In · Ready for Check-Out</span>'
+            : '<span class="badge badge-gray">Checked Out · QR Deactivated</span>';
+
+        let actionHtml = '';
+        if (status === 'deactivated') {
+          actionHtml = '<div class="notice notice-warn">This QR code has completed check-out and is permanently deactivated.</div>';
+        } else if (status === 'not_confirmed') {
+          actionHtml = '<div class="notice notice-err">This booking is not an active confirmed room booking.</div>';
+        } else {
+          const actLabel = status === 'ready_checkin' ? 'Confirm Check-In' : 'Confirm Check-Out &amp; Deactivate QR';
+          const actClass = status === 'ready_checkin' ? 'btn-ok' : 'btn-danger';
+          actionHtml =
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+            '<button type="button" class="btn ' + actClass + ' btn-sm" id="btn-qr-execute">' + actLabel + '</button>' +
+            '<button type="button" class="btn btn-outline btn-sm" id="btn-qr-next">Scan Next QR</button>' +
+            '</div>';
+        }
+
+        host.innerHTML =
+          '<div class="card" style="background:#f8fbff;">' +
+          '<div class="row"><strong>' + escapeHtml(b.reference) + ' — ' + escapeHtml(b.applicantName) + '</strong>' + badge + '</div>' +
+          '<div style="font-size:12.5px;color:var(--muted);">' +
+          (b.memberNo ? 'L.M. ' + escapeHtml(b.memberNo) + ' · ' : '') + escapeHtml(b.applicantPhone || '') + '</div>' +
+          '<div style="font-size:13px;">Rooms: <strong>' + escapeHtml(b.facilities.map((f) => f.name).join(', ')) + '</strong></div>' +
+          '<div style="font-size:12.5px;color:var(--muted);">Stay: ' + fmtDt(b.startsAt) + ' → ' + fmtDt(b.endsAt) + '</div>' +
+          '<div class="row"><span>Paid: <strong>' + inr(b.paidPaise) + '</strong></span><span>Balance: <strong>' + inr(b.balancePaise) + '</strong></span></div>' +
+          (b.checkedInAt ? '<div style="font-size:12.5px;">Checked in: <strong>' + fmtDt(b.checkedInAt) + '</strong></div>' : '') +
+          (b.checkedOutAt ? '<div style="font-size:12.5px;">Checked out: <strong>' + fmtDt(b.checkedOutAt) + '</strong></div>' : '') +
+          actionHtml +
+          '</div>';
+
+        const execBtn = $('btn-qr-execute');
+        if (execBtn) execBtn.onclick = executeQrScan;
+        const nextBtn = $('btn-qr-next');
+        if (nextBtn) {
+          nextBtn.onclick = () => {
+            inspectedQr = null;
+            $('scan-manual-input').value = '';
+            showNotice('scan-msg', '', '');
+            renderInspectedQr();
+            startScannerCamera();
+          };
+        }
+      }
+
+      async function inspectScannedQr(rawValue) {
+        const token = String(rawValue || '').trim();
+        if (!token) return;
+        showNotice('scan-msg', '', '');
+        $('btn-scan-check').disabled = true;
+        try {
+          const res = await api('/master/bookings/qr-inspect', {
+            method: 'POST',
+            body: JSON.stringify({ qrToken: token }),
+          });
+          inspectedQr = { qrToken: token, ...res };
+          $('scan-manual-input').value = token;
+          renderInspectedQr();
+        } catch (err) {
+          inspectedQr = null;
+          renderInspectedQr();
+          showNotice('scan-msg', err.message, 'err');
+        } finally {
+          $('btn-scan-check').disabled = false;
+        }
+      }
+
+      async function executeQrScan() {
+        if (!inspectedQr || !inspectedQr.qrToken) return;
+        const btn = $('btn-qr-execute');
+        if (btn) btn.disabled = true;
+        showNotice('scan-msg', '', '');
+        try {
+          const res = await api('/master/bookings/qr-scan', {
+            method: 'POST',
+            body: JSON.stringify({ qrToken: inspectedQr.qrToken }),
+          });
+          inspectedQr = {
+            qrToken: inspectedQr.qrToken,
+            qrStatus: res.phase === 'checked_out' ? 'deactivated' : 'ready_checkout',
+            booking: res.booking,
+          };
+          showNotice('scan-msg', res.message, 'ok');
+          renderInspectedQr();
+        } catch (err) {
+          showNotice('scan-msg', err.message, 'err');
+          inspectScannedQr(inspectedQr.qrToken);
+        }
+      }
+
+      async function startScannerCamera() {
+        showNotice('scan-msg', '', '');
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showNotice('scan-msg', 'Live camera preview is unavailable here. Use "Scan from Camera Photo" or paste the QR token below.', 'err');
+          return;
+        }
+        try {
+          scanStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false,
+          });
+          const vid = $('scan-video');
+          vid.srcObject = scanStream;
+          $('scanner-box').classList.remove('hidden');
+          $('btn-scan-camera').classList.add('hidden');
+          $('btn-scan-stop').classList.remove('hidden');
+          await vid.play();
+
+          let busy = false;
+          const tick = () => {
+            if (!scanStream) return;
+            if (!busy && vid.readyState >= 2 && vid.videoWidth > 0) {
+              busy = true;
+              const canvas = $('scan-canvas');
+              canvas.width = vid.videoWidth;
+              canvas.height = vid.videoHeight;
+              const ctx = canvas.getContext('2d', { willReadFrequently: true });
+              ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+              decodeQrCanvas(canvas).then((raw) => {
+                if (raw && scanStream) {
+                  stopScannerCamera();
+                  inspectScannedQr(raw);
+                }
+              }).finally(() => {
+                busy = false;
+              });
+            }
+            if (scanStream) scanRaf = requestAnimationFrame(tick);
+          };
+          scanRaf = requestAnimationFrame(tick);
+        } catch (err) {
+          stopScannerCamera();
+          showNotice('scan-msg', err && err.message ? 'Could not open camera: ' + err.message + '. Try "Scan from Camera Photo".' : 'Camera permission was denied.', 'err');
+        }
+      }
+
+      $('btn-scan-camera').onclick = startScannerCamera;
+      $('btn-scan-stop').onclick = stopScannerCamera;
+      $('scan-manual-form').onsubmit = (e) => {
+        e.preventDefault();
+        inspectScannedQr($('scan-manual-input').value);
+      };
+      $('scan-photo-input').onchange = async (e) => {
+        const file = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        showNotice('scan-msg', '', '');
+        const url = URL.createObjectURL(file);
+        try {
+          const img = await new Promise((resolve, reject) => {
+            const im = new Image();
+            im.onload = () => resolve(im);
+            im.onerror = () => reject(new Error('Could not read camera photo.'));
+            im.src = url;
+          });
+          const canvas = $('scan-canvas');
+          const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+          canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const raw = await decodeQrCanvas(canvas);
+          if (!raw) {
+            showNotice('scan-msg', 'No QR code detected in that photo. Hold closer and ensure clear lighting.', 'err');
+            return;
+          }
+          inspectScannedQr(raw);
+        } catch (err) {
+          showNotice('scan-msg', err.message, 'err');
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+
+      function updatePriceSummary() {
+        const s = new Date($('book-start').value);
+        const e = new Date($('book-end').value);
+        const days = e > s ? Math.ceil((e - s) / 86400000) : 0;
+        const chosen = rooms.filter((r) => selectedRoomIds.includes(r.id));
+        const box = $('price-summary');
+        if (!chosen.length || days < 1) {
+          box.classList.add('hidden');
+          return;
+        }
+        const base = chosen.reduce((sum, r) => sum + r.publicRatePaise * days, 0);
+        const pct = $('book-for').value === 'member' ? discountPercent : 0;
+        const disc = Math.round((base * pct) / 100);
+        box.classList.remove('hidden');
+        box.innerHTML = 'Estimated Total: <strong>' + inr(base - disc) + '</strong> (' + chosen.length + ' room(s) × ' + days + ' day(s)' + (pct ? ', ' + pct + '% member discount' : '') + ')';
+      }
+
+      async function loadAvailability() {
+        showNotice('book-msg', '', '');
+        const s = new Date($('book-start').value);
+        const e = new Date($('book-end').value);
+        const hours = (e - s) / 3600000;
+        if (Number.isNaN(hours) || hours < 24 || hours > 168) {
+          showNotice('book-msg', 'Check-in must be in the future and stay must be 24 hours to 7 days.', 'err');
+          return;
+        }
+        try {
+          const all = await api('/facilities/availability?from=' + encodeURIComponent(s.toISOString()) + '&to=' + encodeURIComponent(e.toISOString()));
+          rooms = all.filter((f) => f.kind === 'room');
+          selectedRoomIds = selectedRoomIds.filter((id) => rooms.some((r) => r.id === id && r.available));
+          renderRooms();
+        } catch (err) {
+          showNotice('book-msg', err.message, 'err');
+        }
+      }
+
+      function renderRooms() {
+        const host = $('room-list');
+        host.innerHTML = '';
+        rooms.forEach((r) => {
+          const checked = selectedRoomIds.includes(r.id);
+          const lbl = document.createElement('label');
+          lbl.className = 'room-item' + (checked ? ' selected' : '') + (!r.available ? ' off' : '');
+          lbl.innerHTML = '<input type="checkbox" ' + (checked ? 'checked ' : '') + (!r.available ? 'disabled ' : '') + '/>' +
+            '<div><strong>' + escapeHtml(r.name) + '</strong><div style="font-size:12px;color:var(--muted);">' +
+            (r.isAc ? 'AC' : 'Non-AC') + ', ' + r.beds + ' bed(s) · ' + inr(r.publicRatePaise) + '/day' +
+            (!r.available ? ' · Booked' : '') + '</div></div>';
+          lbl.querySelector('input').onchange = () => {
+            if (!r.available) return;
+            if (selectedRoomIds.includes(r.id)) selectedRoomIds = selectedRoomIds.filter((x) => x !== r.id);
+            else if (selectedRoomIds.length < 5) selectedRoomIds.push(r.id);
+            renderRooms();
+          };
+          host.appendChild(lbl);
+        });
+        updatePriceSummary();
+      }
+
+      async function loadSiteAndAvailability() {
+        try {
+          const site = await api('/site');
+          discountPercent = site?.settings?.memberDiscountPercent || 0;
+        } catch { /* fallback */ }
+        await loadAvailability();
+      }
+
+      $('btn-check-avail').onclick = loadAvailability;
+      $('book-for').onchange = updatePriceSummary;
+      $('book-start').onchange = loadAvailability;
+      $('book-end').onchange = loadAvailability;
+
+      $('btn-submit-book').onclick = async () => {
+        showNotice('book-msg', '', '');
+        if (!selectedRoomIds.length) {
+          showNotice('book-msg', 'Select at least 1 available room.', 'err');
+          return;
+        }
+        $('btn-submit-book').disabled = true;
+        try {
+          const res = await api('/bookings', {
+            method: 'POST',
+            body: JSON.stringify({
+              bookingType: 'room',
+              bookingFor: $('book-for').value,
+              startsAt: new Date($('book-start').value).toISOString(),
+              endsAt: new Date($('book-end').value).toISOString(),
+              roomIds: selectedRoomIds,
+              purpose: $('book-purpose').value.trim(),
+            }),
+          });
+          selectedRoomIds = [];
+          showNotice('book-msg', res.message + ' Reference: ' + res.booking.reference, res.autoRejected ? 'err' : 'ok');
+          if (!res.autoRejected) {
+            document.querySelector('[data-tab="mine"]').click();
+          }
+        } catch (err) {
+          showNotice('book-msg', err.message, 'err');
+        } finally {
+          $('btn-submit-book').disabled = false;
+        }
+      };
+
+      async function loadMyBookings() {
+        showNotice('mine-msg', '', '');
+        const host = $('mine-list');
+        host.innerHTML = '<p style="font-size:13px;color:var(--muted);">Loading…</p>';
+        try {
+          const list = await api('/bookings/mine');
+          const roomBookings = list.filter((b) => b.bookingType === 'room');
+          if (!roomBookings.length) {
+            host.innerHTML = '<p style="font-size:13px;color:var(--muted);">No room bookings yet.</p>';
+            return;
+          }
+          host.innerHTML = '';
+          for (const b of roomBookings) {
+            const card = document.createElement('div');
+            card.className = 'card';
+            const stateBadge = b.checkedOutAt
+              ? '<span class="badge badge-gray">Checked out · QR Deactivated</span>'
+              : b.checkedInAt
+                ? '<span class="badge badge-green">Checked in · Scan QR to Check-out</span>'
+                : b.status === 'confirmed' && b.stayQrActive
+                  ? '<span class="badge badge-blue">Confirmed · Check-in QR Ready</span>'
+                  : b.status === 'pending' && b.hasPaymentProof
+                    ? '<span class="badge badge-blue">Screenshot Uploaded · Awaiting Approval</span>'
+                    : b.status === 'pending'
+                      ? '<span class="badge badge-amber">Pay &amp; Upload Screenshot</span>'
+                      : '<span class="badge badge-gray">' + escapeHtml(b.status) + '</span>';
+
+            card.innerHTML =
+              '<div class="row"><strong>' + escapeHtml(b.reference) + '</strong>' + stateBadge + '</div>' +
+              '<div style="font-size:13px;">' + escapeHtml(b.facilities.map((f) => f.name).join(', ')) + '</div>' +
+              '<div style="font-size:12px;color:var(--muted);">' + fmtDt(b.startsAt) + ' → ' + fmtDt(b.endsAt) + '</div>' +
+              '<div class="row"><span>Total: <strong>' + inr(b.totalAmountPaise) + '</strong></span><span>Balance: <strong>' + inr(b.balancePaise) + '</strong></span></div>' +
+              '<div class="qr-slot"></div>' +
+              '<div class="proof-slot"></div>' +
+              '<div class="upi-slot" style="display:flex;gap:8px;flex-wrap:wrap;"></div>';
+
+            const qrSlot = card.querySelector('.qr-slot');
+            if (b.status === 'confirmed' && b.stayQrActive && b.stayQrToken && !b.checkedOutAt && window.KebQRCode) {
+              const qrUrl = webOriginFromApi() + '/admin/master?tab=qr_scanner&qr=' + encodeURIComponent(b.stayQrToken);
+              try {
+                const dataUrl = await window.KebQRCode.toDataURL(qrUrl, { width: 220, margin: 2 });
+                qrSlot.innerHTML = '<div class="qr-box"><strong style="font-size:13px;">Confirmation Receipt &amp; Stay QR (Master Admin Only)</strong>' +
+                  '<img src="' + dataUrl + '" alt="Check-in/out QR" />' +
+                  '<small style="font-size:11.5px;color:var(--muted);">' +
+                  (b.checkedInAt ? 'Checked in: ' + fmtDt(b.checkedInAt) + '. Present same QR at check-out.' : 'Approved! Present this QR at check-in and check-out. Deactivates after check-out.') +
+                  '</small></div>';
+              } catch { /* ignore */ }
+            } else if (b.checkedOutAt) {
+              qrSlot.innerHTML = '<div class="notice notice-info">Checked out at ' + fmtDt(b.checkedOutAt) + '. QR code is deactivated.</div>';
+            }
+
+            if (b.status === 'pending' && b.balancePaise > 0) {
+              const proofSlot = card.querySelector('.proof-slot');
+              proofSlot.innerHTML =
+                '<div class="qr-box" style="justify-items:stretch;text-align:left;">' +
+                '<strong style="font-size:13px;">' + (b.hasPaymentProof ? 'Payment Screenshot Submitted (Update below if needed)' : 'Upload Payment Screenshot for Admin Approval') + '</strong>' +
+                '<input type="file" accept="image/jpeg,image/png,image/webp" class="proof-file" />' +
+                '<input type="text" placeholder="UPI UTR / Reference (optional)" class="proof-ref" value="' + escapeHtml(b.paymentProofRef || '') + '" />' +
+                '<button type="button" class="btn btn-primary btn-sm proof-send">Submit Payment Screenshot</button>' +
+                '</div>';
+              proofSlot.querySelector('.proof-send').onclick = async () => {
+                const fileInput = proofSlot.querySelector('.proof-file');
+                const file = fileInput.files && fileInput.files[0];
+                if (!file) {
+                  showNotice('mine-msg', 'Choose a payment screenshot image first.', 'err');
+                  return;
+                }
+                const fd = new FormData();
+                fd.append('screenshot', file);
+                fd.append('referenceNo', proofSlot.querySelector('.proof-ref').value.trim());
+                const sendBtn = proofSlot.querySelector('.proof-send');
+                sendBtn.disabled = true;
+                try {
+                  const res = await fetch(apiBase.replace(/\/+$/, '') + '/bookings/' + b.id + '/payment-proof', {
+                    method: 'POST',
+                    headers: accessToken ? { Authorization: 'Bearer ' + accessToken } : {},
+                    body: fd,
+                  });
+                  const json = await res.json().catch(() => ({}));
+                  if (!res.ok) throw new Error(json?.error?.message || 'Upload failed.');
+                  showNotice('mine-msg', json.data.message, 'ok');
+                  loadMyBookings();
+                } catch (err) {
+                  showNotice('mine-msg', err.message, 'err');
+                } finally {
+                  sendBtn.disabled = false;
+                }
+              };
+            }
+
+            if (['pending', 'confirmed'].includes(b.status) && b.balancePaise > 0) {
+              const payBtn = document.createElement('button');
+              payBtn.type = 'button';
+              payBtn.className = 'btn btn-outline btn-sm';
+              payBtn.textContent = 'Show UPI Payment Link';
+              payBtn.onclick = async () => {
+                try {
+                  const qr = await api('/payments/room-qr/' + b.id);
+                  card.querySelector('.upi-slot').innerHTML =
+                    '<a class="btn btn-primary btn-sm" href="' + escapeHtml(qr.upiUri) + '">Pay ' + inr(qr.amountPaise) + ' in UPI App</a>';
+                } catch (err) {
+                  showNotice('mine-msg', err.message, 'err');
+                }
+              };
+              card.querySelector('.upi-slot').appendChild(payBtn);
+            }
+            host.appendChild(card);
+          }
+        } catch (err) {
+          showNotice('mine-msg', err.message, 'err');
+        }
+      }
+
+      $('btn-refresh-mine').onclick = loadMyBookings;
+
+      setDefaultDates();
+      if (accessToken) {
+        api('/auth/me').then((d) => showLoggedIn(d.user)).catch(() => showLoggedOut());
+      }
+    })();
+  </script>
+</body>
+</html>

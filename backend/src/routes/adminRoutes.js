@@ -23,14 +23,17 @@ import {
   loadBooking,
   loadBookings,
   lockFacilities,
+  newStayQrToken,
   recordBookingPayment,
 } from '../utils/bookings.js';
 import { checkDues, duesMessage } from '../utils/dues.js';
 import { audit, getSettings, setSetting, toPublicSettings } from '../utils/settings.js';
+import { cachedPublic } from '../utils/publicCache.js';
 import { removeStored, saveImage, sendStoredImage, uploadSingle } from '../utils/upload.js';
 import { maskAadhaar, maskPan, parseAadhaar, parsePan, protect } from '../utils/identity.js';
 import { nullable, parseMobile, parseOptionalDate, parsePhone } from '../utils/profile.js';
 import { FEE_COLUMN_BY_CODE, completeMembership, loadFeeSchedule, nextMemberNo } from '../utils/membership.js';
+import { syncApprovedMember } from '../utils/registerSync.js';
 
 const router = Router();
 router.use(requireAuth, requireRole(...ADMIN_ROLES));
@@ -62,7 +65,10 @@ router.get(
          (SELECT COUNT(*) FROM membership_applications WHERE status='approved') AS awaiting_payment,
          (SELECT COUNT(*) FROM membership_applications WHERE status='paid') AS awaiting_verification,
          (SELECT COUNT(*) FROM bookings WHERE status='pending') AS pending_bookings,
-         (SELECT COUNT(*) FROM bookings WHERE status='confirmed' AND ends_at > now()) AS upcoming_bookings,
+         (SELECT COUNT(*) FROM bookings b
+           WHERE b.status='confirmed'
+             AND b.total_amount_paise > COALESCE((SELECT SUM(p.amount_paise) FROM booking_payments p WHERE p.booking_id = b.id), 0)) AS unpaid_bookings,
+         (SELECT COUNT(*) FROM bookings WHERE status='confirmed' AND checked_out_at IS NULL AND ends_at > now()) AS upcoming_bookings,
          (SELECT COUNT(*) FROM contact_inquiries WHERE status='open') AS open_inquiries,
          (SELECT COUNT(*) FROM member_register WHERE is_active) AS register_size`
     );
@@ -74,6 +80,7 @@ router.get(
       awaitingPayment: r.awaiting_payment,
       awaitingVerification: r.awaiting_verification,
       pendingBookings: r.pending_bookings,
+      unpaidBookings: r.unpaid_bookings,
       upcomingBookings: r.upcoming_bookings,
       openInquiries: r.open_inquiries,
       registerSize: r.register_size,
@@ -86,7 +93,12 @@ router.get(
 router.get(
   '/settings',
   asyncHandler(async (_req, res) => {
-    sendData(res, toPublicSettings(await getSettings()));
+    const settings = await getSettings();
+    sendData(res, {
+      ...toPublicSettings(settings),
+      upiPayeeVpa: settings.upi_payee_vpa,
+      upiPayeeName: settings.upi_payee_name,
+    });
   })
 );
 
@@ -228,7 +240,9 @@ router.patch(
 
     const updated = await withTransaction(async (client) => {
       const { rows } = await client.query(
-        "SELECT id, account_status, member_no FROM users WHERE id = $1 AND role = 'member' AND member_no IS NOT NULL AND deleted_at IS NULL FOR UPDATE",
+        `SELECT id, account_status, member_no, full_name, designation, workplace, date_of_birth,
+                residential_address, phone, email, official_phone, official_email, photo_path
+           FROM users WHERE id = $1 AND role = 'member' AND member_no IS NOT NULL AND deleted_at IS NULL FOR UPDATE`,
         [req.params.id]
       );
       const m = rows[0];
@@ -241,6 +255,9 @@ router.patch(
           WHERE id = $1`,
         [m.id, rule.to, rule.to === 'active' ? '' : reason, req.user.id]
       );
+      if (action === 'approve') {
+        await syncApprovedMember(client, m, req.user.id);
+      }
       if (rule.to === 'disabled') {
         await client.query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [m.id]);
       }
@@ -271,6 +288,7 @@ const toRegister = (r) => ({
   officeAddress: r.office_address ?? '',
   officePhone: r.office_phone ?? '',
   officeMobile: r.office_mobile ?? '',
+  officeEmail: r.office_email ?? '',
   residentialAddress: r.residential_address ?? '',
   residentialPhone: r.residential_phone ?? '',
   mobile: r.mobile ?? '',
@@ -301,8 +319,11 @@ async function loadRegisterRow(client, id) {
 router.get(
   '/companies',
   asyncHandler(async (_req, res) => {
-    const { rows } = await query('SELECT id, code, name FROM companies WHERE is_active ORDER BY sort_order, name');
-    sendData(res, rows);
+    const data = await cachedPublic('admin:companies', async () => {
+      const { rows } = await query('SELECT id, code, name FROM companies WHERE is_active ORDER BY sort_order, name');
+      return rows;
+    });
+    sendData(res, data);
   })
 );
 
@@ -391,6 +412,11 @@ function parseRegisterFields(b, { partial = false } = {}) {
   if (b.officeAddress !== undefined) out.officeAddress = nullable(optionalText(b.officeAddress, 'Office address', 400));
   if (b.officePhone !== undefined) out.officePhone = parsePhone(b.officePhone, 'Office phone');
   if (b.officeMobile !== undefined) out.officeMobile = parseMobile(b.officeMobile, 'Office mobile');
+  if (b.officeEmail !== undefined) {
+    const e = str(b.officeEmail).toLowerCase();
+    if (e !== '' && !isEmail(e)) throw new AppError(400, 'Enter a valid office email address.', 'VALIDATION');
+    out.officeEmail = nullable(e);
+  }
   if (b.residentialAddress !== undefined) out.residentialAddress = nullable(optionalText(b.residentialAddress, 'Residential address', 400));
   if (b.residentialPhone !== undefined) out.residentialPhone = parsePhone(b.residentialPhone, 'Residential phone');
   if (b.mobile !== undefined) out.mobile = parseMobile(b.mobile, 'Mobile number');
@@ -411,6 +437,7 @@ const PROFILE_COLUMNS = {
   serviceStatus: 'service_status', companyId: 'company_id', academicQualification: 'academic_qualification',
   dateOfBirth: 'date_of_birth', serviceJoiningDate: 'service_joining_date', aaoReportingDate: 'aao_reporting_date',
   officeAddress: 'office_address', officePhone: 'office_phone', officeMobile: 'office_mobile',
+  officeEmail: 'office_email',
   residentialAddress: 'residential_address', residentialPhone: 'residential_phone', mobile: 'mobile', email: 'email',
 };
 const PROFILE_KEYS = Object.keys(PROFILE_COLUMNS).filter((k) => !k.startsWith('dues') && !['memberNo', 'isActive'].includes(k));
@@ -554,7 +581,17 @@ router.post(
       await removeStored(saved.rel);
       throw err;
     }
-    await removeStored(cur[0].photo_path);
+    if (cur[0].photo_path) {
+      const { rows: references } = await query(
+        `SELECT EXISTS (
+           SELECT 1 FROM users WHERE photo_path = $1
+           UNION ALL SELECT 1 FROM membership_applications WHERE photo_path = $1
+           UNION ALL SELECT 1 FROM member_register WHERE photo_path = $1
+         ) AS in_use`,
+        [cur[0].photo_path]
+      );
+      if (!references[0].in_use) await removeStored(cur[0].photo_path);
+    }
     await audit(pool, req.user, 'register.photo', 'member_register', req.params.id, {});
     sendData(res, toRegister(await loadRegisterRow(pool, req.params.id)));
   })
@@ -625,22 +662,31 @@ router.post(
     }
 
     const counts = await withTransaction(async (client) => {
-      let created = 0;
-      let updated = 0;
-      for (const f of parsed) {
-        const { rows } = await client.query(
-          `INSERT INTO member_register (member_no, full_name, designation, workplace, dues_status, dues_amount_paise, dues_note, dues_updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7, now())
-           ON CONFLICT (member_no) DO UPDATE SET
-             full_name = EXCLUDED.full_name, designation = EXCLUDED.designation, workplace = EXCLUDED.workplace,
-             dues_status = EXCLUDED.dues_status, dues_amount_paise = EXCLUDED.dues_amount_paise,
-             dues_note = EXCLUDED.dues_note, dues_updated_at = now(), updated_at = now()
-           RETURNING (xmax = 0) AS inserted`,
-          [f.memberNo, f.fullName, f.designation, f.workplace, f.duesStatus, f.duesAmountPaise, f.duesNote]
-        );
-        if (rows[0].inserted) created += 1;
-        else updated += 1;
-      }
+      const payload = parsed.map((f) => ({
+        member_no: f.memberNo,
+        full_name: f.fullName,
+        designation: f.designation,
+        workplace: f.workplace,
+        dues_status: f.duesStatus,
+        dues_amount_paise: f.duesAmountPaise,
+        dues_note: f.duesNote,
+      }));
+      const { rows } = await client.query(
+        `INSERT INTO member_register (member_no, full_name, designation, workplace, dues_status, dues_amount_paise, dues_note, dues_updated_at)
+         SELECT member_no, full_name, designation, workplace, dues_status, dues_amount_paise, dues_note, now()
+           FROM json_to_recordset($1::json) AS x(
+             member_no text, full_name text, designation text, workplace text,
+             dues_status text, dues_amount_paise bigint, dues_note text
+           )
+         ON CONFLICT (member_no) DO UPDATE SET
+           full_name = EXCLUDED.full_name, designation = EXCLUDED.designation, workplace = EXCLUDED.workplace,
+           dues_status = EXCLUDED.dues_status, dues_amount_paise = EXCLUDED.dues_amount_paise,
+           dues_note = EXCLUDED.dues_note, dues_updated_at = now(), updated_at = now()
+         RETURNING (xmax = 0) AS inserted`,
+        [JSON.stringify(payload)]
+      );
+      const created = rows.filter((r) => r.inserted).length;
+      const updated = rows.length - created;
       await audit(client, req.user, 'register.import', 'member_register', '', { created, updated });
       return { created, updated };
     });
@@ -980,6 +1026,11 @@ router.get(
       params.push(type);
       where.push(`b.applicant_type = $${params.length}`);
     }
+    if (req.query.unpaid === 'true') {
+      where.push(
+        'b.total_amount_paise > COALESCE((SELECT SUM(p.amount_paise) FROM booking_payments p WHERE p.booking_id = b.id), 0)'
+      );
+    }
     sendData(res, await loadBookings(where.join(' AND '), params, { order: 'b.starts_at ASC, b.created_at DESC' }));
   })
 );
@@ -991,6 +1042,15 @@ router.get(
     const booking = await loadBooking(req.params.id);
     if (!booking) throw new AppError(404, 'Booking not found.', 'NOT_FOUND');
     sendData(res, booking);
+  })
+);
+
+router.get(
+  '/bookings/:id/payment-proof',
+  asyncHandler(async (req, res) => {
+    requireUuid(req.params.id, 'Booking');
+    const { rows } = await query('SELECT payment_proof_path FROM bookings WHERE id = $1', [req.params.id]);
+    await sendStoredImage(res, rows[0]?.payment_proof_path);
   })
 );
 
@@ -1028,7 +1088,7 @@ router.patch(
           throw new AppError(409, 'Payments are already recorded for this booking, so it cannot be cancelled here (refunds are handled by the office).', 'HAS_PAYMENTS');
         }
         await client.query(
-          "UPDATE bookings SET status='cancelled', status_reason=$2, decided_by=$3, decided_at=now() WHERE id=$1",
+          "UPDATE bookings SET status='cancelled', stay_qr_active=FALSE, status_reason=$2, decided_by=$3, decided_at=now() WHERE id=$1",
           [b.id, reason, req.user.id]
         );
         await audit(client, req.user, 'booking.cancel', 'booking', b.id, { reference: b.reference, reason });
@@ -1063,10 +1123,43 @@ router.patch(
       const conflicts = await findConflicts(client, facilityIds, b.starts_at, b.ends_at, b.id);
       if (conflicts.length) throw conflictError(conflicts);
 
-      await client.query(
-        "UPDATE bookings SET status='confirmed', status_reason=$2, needs_dues_review=FALSE, decided_by=$3, decided_at=now() WHERE id=$1",
-        [b.id, reason, req.user.id]
-      );
+      if (b.booking_type === 'room') {
+        const stayToken = b.stay_qr_token || newStayQrToken();
+        await client.query(
+          "UPDATE bookings SET status='confirmed', status_reason=$2, needs_dues_review=FALSE, stay_qr_token=$4, stay_qr_active=TRUE, decided_by=$3, decided_at=now() WHERE id=$1",
+          [b.id, reason, req.user.id, stayToken]
+        );
+        const rp = req.body?.recordPayment;
+        if (rp && typeof rp === 'object') {
+          const amountPaise = toPaise(rp.amount, 'Amount');
+          const method = str(rp.method || 'upi');
+          if (!OFFLINE_PAYMENT_METHODS.includes(method)) {
+            throw new AppError(400, `Method must be one of: ${OFFLINE_PAYMENT_METHODS.join(', ')}.`, 'VALIDATION');
+          }
+          const referenceNo = optionalText(rp.referenceNo ?? b.payment_proof_ref ?? '', 'Reference number', 80);
+          const note = optionalText(rp.note ?? b.payment_proof_note ?? '', 'Note', 300);
+          const pay = await recordBookingPayment(client, {
+            bookingId: b.id,
+            amountPaise,
+            method,
+            referenceNo,
+            note,
+            recordedBy: req.user.id,
+          });
+          await audit(client, req.user, 'booking.payment', 'booking', b.id, {
+            amountPaise,
+            method,
+            receiptNo: pay.receipt_no,
+            kind: pay.kind,
+            fromProof: Boolean(b.payment_proof_path),
+          });
+        }
+      } else {
+        await client.query(
+          "UPDATE bookings SET status='confirmed', status_reason=$2, needs_dues_review=FALSE, decided_by=$3, decided_at=now() WHERE id=$1",
+          [b.id, reason, req.user.id]
+        );
+      }
       await audit(client, req.user, 'booking.confirm', 'booking', b.id, { reference: b.reference, dues: duesState });
       return { done: true };
     });
@@ -1130,11 +1223,14 @@ router.patch(
 router.get(
   '/facilities',
   asyncHandler(async (_req, res) => {
-    const { rows } = await query('SELECT * FROM facilities ORDER BY sort_order, name');
-    sendData(res, rows.map((f) => ({
-      id: f.id, code: f.code, name: f.name, kind: f.kind, roomType: f.room_type, isAc: f.is_ac,
-      beds: f.beds, capacity: f.capacity, publicRatePaise: f.public_rate_paise, isActive: f.is_active,
-    })));
+    const data = await cachedPublic('admin:facilities', async () => {
+      const { rows } = await query('SELECT * FROM facilities ORDER BY sort_order, name');
+      return rows.map((f) => ({
+        id: f.id, code: f.code, name: f.name, kind: f.kind, roomType: f.room_type, isAc: f.is_ac,
+        beds: f.beds, capacity: f.capacity, publicRatePaise: f.public_rate_paise, isActive: f.is_active,
+      }));
+    });
+    sendData(res, data);
   })
 );
 

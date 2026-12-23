@@ -3,8 +3,10 @@ import Layout from './components/Layout';
 import { RequireRole } from './components/ui';
 import Home from './pages/Home';
 import About from './pages/About';
+import VolumesCompendiums from './pages/VolumesCompendiums';
 import HowToJoin from './pages/HowToJoin';
 import OfficeBearers from './pages/OfficeBearers';
+import BoardsOfDignitaries from './pages/BoardsOfDignitaries';
 import Officials from './pages/Officials';
 import RoomsHalls from './pages/RoomsHalls';
 import Gallery from './pages/Gallery';
@@ -42,11 +44,13 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/about" element={<About />} />
+        <Route path="/volumes-and-compendiums" element={<VolumesCompendiums />} />
         <Route path="/how-to-join" element={<HowToJoin />} />
         <Route path="/bye-laws" element={<ByeLaws />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="/office-bearers" element={<OfficeBearers />} />
+        <Route path="/boards-of-dignitaries" element={<BoardsOfDignitaries />} />
         <Route path="/officials" element={<Officials />} />
         <Route path="/rooms" element={<RoomsHalls />} />
         <Route path="/gallery" element={<Gallery />} />

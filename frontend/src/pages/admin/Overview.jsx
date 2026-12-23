@@ -23,7 +23,8 @@ export default function Overview() {
         {tile('/admin/members', overview.reviewMembers, 'Members in office review', true)}
         {tile('/admin/applications', overview.pendingApplications, 'New membership applications', true)}
         {tile('/admin/bookings', overview.pendingBookings, 'Booking requests pending', true)}
-        {tile('/admin/bookings', overview.upcomingBookings, 'Upcoming confirmed bookings')}
+        {tile('/admin/bookings?tab=unpaid', overview.unpaidBookings, 'Confirmed bookings awaiting payment', true)}
+        {tile('/admin/bookings?tab=confirmed', overview.upcomingBookings, 'Upcoming confirmed bookings')}
         {tile('/admin/inquiries', overview.openInquiries, 'Open inquiries', true)}
         {tile('/admin/register', overview.registerSize, 'Members in register')}
       </div>

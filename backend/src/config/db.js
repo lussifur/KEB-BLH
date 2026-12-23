@@ -13,7 +13,8 @@ export const pool = new pg.Pool({
   stream: databaseStream,
   enableChannelBinding: true,
   max: 15,
-  idleTimeoutMillis: 30_000,
+  // Reuse the remote TLS connection between visits instead of reconnecting after 30 seconds.
+  idleTimeoutMillis: 5 * 60_000,
   // Generous enough for a Neon compute that has scaled to zero to wake up.
   connectionTimeoutMillis: 15_000,
 });

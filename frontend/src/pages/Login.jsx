@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth, homeFor } from '../context/AuthContext';
 import { apiRequest } from '../services/api';
 import { Field, Notice } from '../components/ui';
+import BrandLogo from '../components/BrandLogo';
 
 export default function Login() {
   const { login } = useAuth();
@@ -52,7 +53,7 @@ export default function Login() {
       <div className="container" style={{ maxWidth: 460 }}>
         <div className="white-panel form-stack">
           <div style={{ textAlign: 'center' }}>
-            <img src="/branding/emblem-seal.png" alt="" style={{ width: 84, height: 84, objectFit: 'contain' }} />
+            <BrandLogo style={{ width: 84, height: 84, objectFit: 'contain' }} />
             <h1 style={{ fontSize: 22, marginTop: 8 }}>{mode === 'login' ? 'Login' : 'Reset password'}</h1>
             <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Members, normal users, office admins and the master admin.</p>
           </div>
@@ -68,7 +69,8 @@ export default function Login() {
               <p style={{ fontSize: 13, textAlign: 'center' }}>
                 Life member but no account yet? <Link to="/register" className="link-magenta">Register here</Link><br />
                 New here? <Link to="/signup" className="link-magenta">Create an account</Link><br />
-                Want to become a member? <Link to="/apply-membership" className="link-magenta">Apply for membership</Link>
+                Want to become a member? <Link to="/apply-membership" className="link-magenta">Apply for membership</Link><br />
+                Booking rooms on Android? <a href="/downloads/keb-member-rooms.apk" download="keb-member-rooms.apk" className="link-magenta">Download Member App (.apk)</a>
               </p>
             </form>
           ) : (

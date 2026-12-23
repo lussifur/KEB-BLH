@@ -33,12 +33,14 @@ export const CROP_PRESETS = {
  * Photo picker. After choosing a file the crop dialog opens so the photo can be moved, zoomed and
  * rotated inside the frame. `onChange(file|null)` receives the adjusted JPEG.
  */
-export default function PhotoInput({ file, onChange, label = 'Choose photo', existingUrl = '', crop = CROP_PRESETS.gallery }) {
+export default function PhotoInput({ file, onChange, label = 'Choose photo', existingUrl = '', crop = CROP_PRESETS.gallery, allowDrop = false }) {
   const [original, setOriginal] = useState(null); // untouched file, kept so the crop can be redone
   const [editing, setEditing] = useState(false);
   const [preview, setPreview] = useState('');
   const [error, setError] = useState('');
+  const [dragging, setDragging] = useState(false);
   const inputRef = useRef(null);
+  const dragDepth = useRef(0);
 
   useEffect(() => {
     if (!file) {
@@ -50,9 +52,7 @@ export default function PhotoInput({ file, onChange, label = 'Choose photo', exi
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  const pick = (e) => {
-    const chosen = e.target.files?.[0];
-    e.target.value = ''; // lets the same file be chosen again
+  const choose = (chosen) => {
     if (!chosen) return;
     if (!/^image\/(jpeg|png|webp)$/.test(chosen.type)) {
       setError('Please choose a JPG, PNG or WebP image.');
@@ -61,6 +61,41 @@ export default function PhotoInput({ file, onChange, label = 'Choose photo', exi
     setError('');
     setOriginal(chosen);
     setEditing(true);
+  };
+
+  const pick = (e) => {
+    choose(e.target.files?.[0]);
+    e.target.value = ''; // lets the same file be chosen again
+  };
+
+  const hasDraggedFiles = (e) => allowDrop && Array.from(e.dataTransfer?.types || []).includes('Files');
+  const dragEnter = (e) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    dragDepth.current += 1;
+    setDragging(true);
+  };
+  const dragOver = (e) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+  const dragLeave = (e) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDragging(false);
+  };
+  const drop = (e) => {
+    if (!allowDrop) return;
+    e.preventDefault();
+    dragDepth.current = 0;
+    setDragging(false);
+    if (e.dataTransfer.files.length !== 1) {
+      setError('Drop one photo at a time.');
+      return;
+    }
+    choose(e.dataTransfer.files[0]);
   };
 
   const done = (cropped) => {
@@ -80,8 +115,9 @@ export default function PhotoInput({ file, onChange, label = 'Choose photo', exi
     : { width: 140, height: 104 };
 
   return (
-    <div className="photo-pick">
-      {shown ? <img src={shown} alt="Preview" style={previewStyle} /> : <div className="photo-ph" style={previewStyle}>No photo</div>}
+    <div className={`photo-pick${allowDrop ? ' photo-pick-drop' : ''}${dragging ? ' is-dragging' : ''}`}
+      onDragEnter={dragEnter} onDragOver={dragOver} onDragLeave={dragLeave} onDrop={drop}>
+      {shown ? <img src={shown} alt="Preview" style={previewStyle} width="140" height="104" decoding="async" /> : <div className="photo-ph" style={previewStyle}>No photo</div>}
       <div>
         <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" aria-label={label} onChange={pick} hidden />
         <div className="btn-row">
@@ -100,6 +136,7 @@ export default function PhotoInput({ file, onChange, label = 'Choose photo', exi
           )}
         </div>
         <small className="field-hint" style={{ display: 'block', marginTop: 6 }}>
+          {allowDrop ? 'Drag and drop one photo here, or choose a file. ' : ''}
           JPG, PNG or WebP. You can move, zoom and rotate the photo inside the frame before it is used.
         </small>
         {error && <small className="field-hint" style={{ display: 'block', color: '#B91C1C' }}>{error}</small>}

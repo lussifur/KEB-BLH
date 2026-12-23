@@ -35,7 +35,7 @@ export async function loadMemberPurgeTarget(client, memberNo, lock = false) {
     throw new AppError(404, 'Member not found.', 'NOT_FOUND');
   }
   const { rows: bookings } = await client.query(
-    `SELECT id FROM bookings WHERE user_id = $1${suffix}`,
+    `SELECT id, payment_proof_path FROM bookings WHERE user_id = $1${suffix}`,
     [user?.id ?? null]
   );
   const { rows: payments } = await client.query(
@@ -58,7 +58,7 @@ export async function loadMemberPurgeTarget(client, memberNo, lock = false) {
   );
   return {
     register, user, applications, applicationIds, bookingIds, paymentIds,
-    photoPaths: [...new Set([register?.photo_path, user?.photo_path, ...applications.map((a) => a.photo_path)].filter(Boolean))],
+    photoPaths: [...new Set([register?.photo_path, user?.photo_path, ...applications.map((a) => a.photo_path), ...bookings.map((b) => b.payment_proof_path)].filter(Boolean))],
     preview: {
       memberNo, fullName: register?.full_name || user?.full_name || '',
       accountStatus: user?.account_status || null,

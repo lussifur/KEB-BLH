@@ -5,6 +5,8 @@ import { apiRequest, toFormData } from '../services/api';
 import { Field, Notice } from '../components/ui';
 import PhotoInput, { CROP_PRESETS } from '../components/PhotoInput';
 
+const UPPERCASE_DETAIL_FIELDS = new Set(['fullName', 'designation', 'workplace', 'residentialAddress']);
+
 export default function RegisterMember() {
   const { register } = useAuth();
   const [form, setForm] = useState({
@@ -13,6 +15,7 @@ export default function RegisterMember() {
   });
   const [photo, setPhoto] = useState(null);
   const [idCheck, setIdCheck] = useState('');
+  const [idCheckTone, setIdCheckTone] = useState('info');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -20,10 +23,11 @@ export default function RegisterMember() {
   const loadedFields = useRef({});
   const lookupSerial = useRef(0);
   const set = (k) => (e) => {
-    const value = e.target.value;
+    const value = UPPERCASE_DETAIL_FIELDS.has(k) ? e.target.value.toUpperCase() : e.target.value;
     if (k === 'lifeMembershipId' || k === 'dateOfBirth') {
       lookupSerial.current += 1;
       setIdCheck('');
+      setIdCheckTone('info');
       setChecking(false);
       const previous = loadedFields.current;
       loadedFields.current = {};
@@ -46,10 +50,13 @@ export default function RegisterMember() {
       const r = await apiRequest('/auth/check-member-id', { method: 'POST', body: JSON.stringify({ lifeMembershipId: form.lifeMembershipId, dateOfBirth: form.dateOfBirth }) });
       if (serial !== lookupSerial.current) return;
       setIdCheck(r.message);
+      setIdCheckTone(r.profile ? 'success' : 'warn');
       if (r.profile) {
-        const loaded = Object.fromEntries(Object.entries(r.profile).filter(([, value]) => value));
+        const loaded = Object.fromEntries(Object.entries(r.profile)
+          .filter(([, value]) => value)
+          .map(([key, value]) => [key, UPPERCASE_DETAIL_FIELDS.has(key) ? value.toUpperCase() : value]));
         loadedFields.current = loaded;
-        setForm((f) => ({ ...f, ...loaded }));
+        setForm((f) => ({ ...f, ...loaded, lifeMembershipId: r.memberNo || f.lifeMembershipId }));
       }
     } catch (err) { if (serial === lookupSerial.current) setError(err.message); }
     finally { if (serial === lookupSerial.current) setChecking(false); }
@@ -83,7 +90,7 @@ export default function RegisterMember() {
       <div className="container" style={{ maxWidth: 860 }}>
         <div className="section-header">
           <h1 className="section-title">Existing Member Registration</h1>
-          <p className="section-desc">For current life members. Set a password here, then log in with your L.M. number. An authorized official verifies your account before you can book. New officer? <Link to="/apply-membership" className="link-magenta">Apply for membership</Link>.</p>
+          <p className="section-desc">For current life members. Enter your L.M. number and date of birth, then press Check to load saved details. Older records may contain only your name and designation; please fill in the remaining fields. Set a password here, then log in with your L.M. number. An authorized official verifies your account before you can book. New officer? <Link to="/apply-membership" className="link-magenta">Apply for membership</Link>.</p>
         </div>
         <form className="white-panel form-stack" onSubmit={submit}>
           <Notice tone="error">{error}</Notice>
@@ -92,7 +99,7 @@ export default function RegisterMember() {
 
           <div className="section-label">Membership</div>
           <div className="form-grid">
-            <Field label="Life Membership ID" required>
+            <Field label="Life Membership ID" required hint="Enter the number on your membership record. LM-123 is also accepted.">
               <div style={{ display: 'flex', gap: 8 }}>
                 <input className="text-input" value={form.lifeMembershipId} onChange={set('lifeMembershipId')} required />
                 <button type="button" className="btn-outline btn-sm" onClick={checkId} disabled={checking || !form.lifeMembershipId.trim() || !form.dateOfBirth}>{checking ? 'Checking…' : 'Check'}</button>
@@ -100,14 +107,14 @@ export default function RegisterMember() {
             </Field>
             <Field label="Date of birth" required hint="Enter this to verify your record and load saved details."><input className="text-input" type="date" value={form.dateOfBirth} onChange={set('dateOfBirth')} required /></Field>
           </div>
-          <Notice tone="info">{idCheck}</Notice>
+          <Notice tone={idCheckTone}>{idCheck}</Notice>
 
           <div className="section-label">Your details</div>
           <div className="form-grid">
-            <Field label="Name" required><input className="text-input" value={form.fullName} onChange={set('fullName')} required /></Field>
-            <Field label="Designation" required><input className="text-input" value={form.designation} onChange={set('designation')} required /></Field>
-            <Field label="Place of work" required><input className="text-input" value={form.workplace} onChange={set('workplace')} required /></Field>
-            <Field label="Residential address" required full><textarea className="text-area" rows={2} value={form.residentialAddress} onChange={set('residentialAddress')} required /></Field>
+            <Field label="Name" required><input className="text-input" autoCapitalize="characters" value={form.fullName} onChange={set('fullName')} required /></Field>
+            <Field label="Designation" required><input className="text-input" autoCapitalize="characters" value={form.designation} onChange={set('designation')} required /></Field>
+            <Field label="Place of work" required><input className="text-input" autoCapitalize="characters" value={form.workplace} onChange={set('workplace')} required /></Field>
+            <Field label="Residential address" required full><textarea className="text-area" autoCapitalize="characters" rows={2} value={form.residentialAddress} onChange={set('residentialAddress')} required /></Field>
           </div>
 
           <div className="section-label">Contacts</div>

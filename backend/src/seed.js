@@ -49,18 +49,15 @@ FACILITIES.push(
 
 const SITE_CONTENT = {
   slogan: 'Service is Our Motto',
-  history_text:
-    `The KEB Accounts Officers Association traces its beginnings to 1976. It brought together officers working in finance, accounts and audit in Karnataka's power sector. Its constitution describes a commitment to professional knowledge, cooperation among members and the representation of their legitimate interests through meetings, seminars and publications.
-
-The association remained part of the sector's story as the Karnataka Electricity Board was reorganised. Karnataka's 2002 transfer rules list the KEB Accounts Officers Association among the parties to a tripartite agreement with the government and KEB. Later KPTCL records refer to the KPTCL Accounts Officers Association.
-
-Alongside its representative work, the association has supported professional development. A 2007 report on the release of its 2008 diary noted its training activities. The Silver Jubilee Building at No. 28, Race Course Cross Road, Bengaluru, continues to serve as a place for association and power-sector gatherings. In 2026, the association marks 50 years of service.`,
+  slogan_kn: 'ಸೇವೆಯೇ ನಮ್ಮ ಧ್ಯೇಯ',
   hero_image_url: '',
   manager_name: '',
   manager_title: 'Manager',
+  manager_title_kn: 'ವ್ಯವಸ್ಥಾಪಕರು',
   manager_phone: '',
   manager_email: '',
   office_address: "Silver Jubilee Building, No. 28, Race Course Cross Road, Ananda Rao Circle, Bangalore - 560009",
+  office_address_kn: 'ರಜತ ಮಹೋತ್ಸವ ಭವನ, ನಂ. ೨೮, ರೇಸ್ ಕೋರ್ಸ್ ಕ್ರಾಸ್ ರಸ್ತೆ, ಆನಂದ ರಾವ್ ವೃತ್ತ, ಬೆಂಗಳೂರು - ೫೬೦೦೦೯',
   office_phone: '22372321',
 };
 
@@ -85,42 +82,56 @@ async function seed() {
   const demoAllowed = process.env.SKIP_DEMO_SEED !== 'true' && (!env.isProduction || process.env.ALLOW_DEMO_SEED === 'true');
 
   await withTransaction(async (client) => {
-    for (const f of FACILITIES) {
-      const { rowCount } = await client.query(
-        `INSERT INTO facilities (code, name, kind, room_type, is_ac, beds, capacity, public_rate_paise, sort_order)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (code) DO NOTHING`,
-        [f.code, f.name, f.kind, f.roomType, f.isAc, f.beds, f.capacity, f.ratePaise, f.sortOrder]
-      );
-      created.facilities += rowCount;
-    }
+    const facilityRes = await client.query(
+      `INSERT INTO facilities (code, name, kind, room_type, is_ac, beds, capacity, public_rate_paise, sort_order)
+       SELECT code, name, kind, room_type, is_ac, beds, capacity, public_rate_paise, sort_order
+         FROM json_to_recordset($1::json) AS x(
+           code text, name text, kind text, room_type text, is_ac boolean,
+           beds integer, capacity integer, public_rate_paise bigint, sort_order integer
+         )
+       ON CONFLICT (code) DO NOTHING`,
+      [JSON.stringify(FACILITIES.map((f) => ({
+        code: f.code, name: f.name, kind: f.kind, room_type: f.roomType, is_ac: f.isAc,
+        beds: f.beds, capacity: f.capacity, public_rate_paise: f.ratePaise, sort_order: f.sortOrder,
+      })))]
+    );
+    created.facilities += facilityRes.rowCount;
 
-    for (const [k, v] of Object.entries(SETTING_DEFAULTS)) {
-      const { rowCount } = await client.query(
-        'INSERT INTO app_settings (key, value) VALUES ($1, $2::jsonb) ON CONFLICT (key) DO NOTHING',
-        [k, JSON.stringify(v)]
-      );
-      created.settings += rowCount;
-    }
+    const settingEntries = Object.entries(SETTING_DEFAULTS);
+    const settingsRes = await client.query(
+      `INSERT INTO app_settings (key, value)
+       SELECT k, v::jsonb FROM UNNEST($1::text[], $2::text[]) AS t(k, v)
+       ON CONFLICT (key) DO NOTHING`,
+      [settingEntries.map(([k]) => k), settingEntries.map(([, v]) => JSON.stringify(v))]
+    );
+    created.settings += settingsRes.rowCount;
 
-    for (const [k, v] of Object.entries(SITE_CONTENT)) {
-      const { rowCount } = await client.query(
-        'INSERT INTO site_content (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING',
-        [k, v]
-      );
-      created.siteContent += rowCount;
-    }
+    const contentEntries = Object.entries(SITE_CONTENT);
+    const contentRes = await client.query(
+      `INSERT INTO site_content (key, value)
+       SELECT k, v FROM UNNEST($1::text[], $2::text[]) AS t(k, v)
+       ON CONFLICT (key) DO NOTHING`,
+      [contentEntries.map(([k]) => k), contentEntries.map(([, v]) => v)]
+    );
+    created.siteContent += contentRes.rowCount;
 
     // Source keys keep imports idempotent and leave later admin edits untouched.
-    for (const p of OFFICE_BEARERS_2023) {
-      const { rowCount } = await client.query(
-        `INSERT INTO office_bearers
-          (source_key, full_name, designation, category, term, organization, office_phone, phone, email, display_order)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-         ON CONFLICT (source_key) DO NOTHING`,
-        [p.sourceKey, p.fullName, p.designation, p.category, p.term, p.organization, p.officePhone, p.phone, p.email, p.displayOrder]
-      );
-      created.officeBearers += rowCount;
-    }
+    const bearersRes = await client.query(
+      `INSERT INTO office_bearers
+        (source_key, full_name, designation, category, term, organization, office_phone, phone, email, display_order)
+       SELECT source_key, full_name, designation, category, term, organization, office_phone, phone, email, display_order
+         FROM json_to_recordset($1::json) AS x(
+           source_key text, full_name text, designation text, category text, term text,
+           organization text, office_phone text, phone text, email text, display_order integer
+         )
+       ON CONFLICT (source_key) DO NOTHING`,
+      [JSON.stringify(OFFICE_BEARERS_2023.map((p) => ({
+        source_key: p.sourceKey, full_name: p.fullName, designation: p.designation, category: p.category,
+        term: p.term, organization: p.organization, office_phone: p.officePhone, phone: p.phone,
+        email: p.email, display_order: p.displayOrder,
+      })))]
+    );
+    created.officeBearers += bearersRes.rowCount;
 
     // ---- Bye-Laws text (only when the table is empty) ----
     created.bylawPages = await loadBylawsIfEmpty(client);
@@ -147,14 +158,19 @@ async function seed() {
         { memberNo: 'KEB-2026-001', fullName: 'Arjun Rao', email: 'member@keb.org', phone: '+91 98765 43210', designation: 'Accounts Officer', workplace: 'KPTCL, Bengaluru', role: 'member' },
         hash
       );
-      for (const r of DEMO_REGISTER) {
-        const { rowCount } = await client.query(
-          `INSERT INTO member_register (member_no, full_name, designation, workplace, dues_status, dues_amount_paise, dues_updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6, now()) ON CONFLICT (member_no) DO NOTHING`,
-          [r.memberNo, r.fullName, r.designation, r.workplace, r.duesStatus, r.duesPaise]
-        );
-        created.register += rowCount;
-      }
+      const regRes = await client.query(
+        `INSERT INTO member_register (member_no, full_name, designation, workplace, dues_status, dues_amount_paise, dues_updated_at)
+         SELECT member_no, full_name, designation, workplace, dues_status, dues_amount_paise, now()
+           FROM json_to_recordset($1::json) AS x(
+             member_no text, full_name text, designation text, workplace text, dues_status text, dues_amount_paise bigint
+           )
+         ON CONFLICT (member_no) DO NOTHING`,
+        [JSON.stringify(DEMO_REGISTER.map((r) => ({
+          member_no: r.memberNo, full_name: r.fullName, designation: r.designation,
+          workplace: r.workplace, dues_status: r.duesStatus, dues_amount_paise: r.duesPaise,
+        })))]
+      );
+      created.register += regRes.rowCount;
     } else {
       console.log('[seed] Production: demo accounts skipped (set ALLOW_DEMO_SEED=true to include them).');
     }

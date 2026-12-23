@@ -7,6 +7,7 @@ import { guestPaymentLimiter } from '../middleware/rateLimiters.js';
 import { AppError, asyncHandler, formatReceiptNo, isUuid, safeEqual, sendData, str } from '../utils/helpers.js';
 import { bookingBalance, loadBooking, loadGuestBooking, recordBookingPayment } from '../utils/bookings.js';
 import { audit, getSettings } from '../utils/settings.js';
+import { roomUpiUri } from '../utils/upi.js';
 import { computePaymentSignature, sandboxPaymentId } from '../utils/tokens.js';
 
 const router = Router();
@@ -165,6 +166,42 @@ router.post(
 
 router.use(requireAuth, requireRole('member'));
 
+// A UPI QR prefills the live unpaid balance. It does not capture or verify a
+// payment; the office records the receipt after checking its UPI statement.
+router.get(
+  '/room-qr/:bookingId',
+  asyncHandler(async (req, res) => {
+    const bookingId = req.params.bookingId;
+    if (!isUuid(bookingId)) throw new AppError(404, 'Booking not found.', 'NOT_FOUND');
+    const booking = await loadBooking(bookingId);
+    if (!booking || booking.userId !== req.user.id) throw new AppError(404, 'Booking not found.', 'NOT_FOUND');
+    if (booking.bookingType !== 'room' || !['pending', 'confirmed'].includes(booking.status)) {
+      throw new AppError(409, 'Only an active or pending room booking has a payment QR.', 'NOT_PAYABLE');
+    }
+    if (booking.balancePaise <= 0) throw new AppError(409, 'This booking is already fully paid.', 'ALREADY_PAID');
+    const settings = await getSettings();
+    if (!settings.upi_payee_vpa || !settings.upi_payee_name) {
+      throw new AppError(503, 'UPI QR payment has not been configured by the office.', 'UPI_NOT_CONFIGURED');
+    }
+    const upiUri = roomUpiUri({
+      vpa: settings.upi_payee_vpa, payeeName: settings.upi_payee_name,
+      reference: booking.reference, amountPaise: booking.balancePaise,
+    });
+    res.set('Cache-Control', 'private, no-store');
+    sendData(res, {
+      bookingId: booking.id,
+      reference: booking.reference,
+      amountPaise: booking.balancePaise,
+      totalAmountPaise: booking.totalAmountPaise,
+      paidPaise: booking.paidPaise,
+      latestReceiptNo: booking.payments?.[booking.payments.length - 1]?.receiptNo || null,
+      payeeName: settings.upi_payee_name,
+      payeeVpa: settings.upi_payee_vpa,
+      upiUri,
+    });
+  })
+);
+
 // ------------------------------------------------------------------ orders
 router.post(
   '/orders',
@@ -197,6 +234,7 @@ router.post(
     // ---- server-side amount: always the booking's remaining balance ----
     const booking = await loadBooking(bookingId);
     if (!booking || booking.userId !== req.user.id) throw new AppError(404, 'Booking not found.', 'NOT_FOUND');
+    if (booking.bookingType === 'room') throw new AppError(403, 'Room bookings use the UPI QR payment flow.', 'NOT_PAYABLE');
     if (booking.status !== 'confirmed') {
       throw new AppError(409, 'Only a confirmed booking can be paid for.', 'BOOKING_NOT_CONFIRMED');
     }

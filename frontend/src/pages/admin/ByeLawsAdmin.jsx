@@ -43,12 +43,28 @@ export default function ByeLawsAdmin() {
   };
 
   const save = async () => {
-    setError(''); setSaved(''); setBusy(true);
+    const prevPages = pages;
+    const prevTitle = selected.title;
+    const prevBody = selected.body;
+    const targetId = selected.id;
+    const nextTitle = title;
+    const nextBody = body;
+    setError('');
+    setSaved('Saved. Visitors now see this text.');
+    list.setData((cur) =>
+      (cur || []).map((p) => (p.id === targetId ? { ...p, title: nextTitle, body: nextBody } : p))
+    );
     try {
-      const r = await apiRequest(`/admin/bylaws/${selected.id}`, { method: 'PATCH', body: JSON.stringify({ title, body }) });
-      setTitle(r.title); setBody(r.body); setSaved('Saved. Visitors now see this text.');
+      const r = await apiRequest(`/admin/bylaws/${targetId}`, { method: 'PATCH', body: JSON.stringify({ title: nextTitle, body: nextBody }) });
+      setTitle(r.title); setBody(r.body);
       list.reload();
-    } catch (err) { setError(err.message); } finally { setBusy(false); }
+    } catch (err) {
+      list.setData(prevPages);
+      setTitle(prevTitle);
+      setBody(prevBody);
+      setSaved('');
+      setError(`${err.message} Reverted changes.`);
+    }
   };
 
   const add = async () => {

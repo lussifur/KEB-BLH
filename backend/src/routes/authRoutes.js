@@ -31,7 +31,6 @@ import {
   verifyRefreshToken,
 } from '../utils/tokens.js';
 import { removeStored, saveImage, sendStoredImage, uploadSingle } from '../utils/upload.js';
-import { checkDues } from '../utils/dues.js';
 
 const router = Router();
 router.use(authLimiter);
@@ -41,12 +40,42 @@ const PASSWORD_MIN = 8;
 const PASSWORD_MAX = 72; // bcrypt only uses the first 72 bytes
 // The legacy register includes one- and two-digit L.M. numbers.
 const MEMBER_NO_RE = /^[A-Z0-9][A-Z0-9/-]{0,29}$/;
+const LEGACY_MEMBER_NO_RE = /^(?:L\.?\s*M\.?\s*(?:NO\.?|NUMBER)?\s*[-:/#]?\s*)?0*(\d{1,30})$/;
 const RESET_CODE_TTL_MS = 15 * 60 * 1000;
 const RESET_MAX_ATTEMPTS = 5;
 const REFRESH_GRACE_MS = 10_000; // tolerate concurrent / retried refresh calls with the same cookie
 
 // Compared against when the account does not exist, so response time doesn't reveal it.
 const DUMMY_HASH = bcrypt.hashSync('keb-timing-equaliser', BCRYPT_ROUNDS);
+
+// The imported register stores older L.M. numbers as digits (for example 123),
+// while people often enter them as LM-123 or L.M. No. 123. Prefer an exact ID
+// first so a newer, genuinely prefixed ID never resolves to a different member.
+const memberNoCandidates = (value) => {
+  const raw = str(value).toUpperCase();
+  const legacy = LEGACY_MEMBER_NO_RE.exec(raw);
+  const number = legacy?.[1];
+  const normalized = number ? String(BigInt(number)) : null;
+  return normalized && normalized !== raw ? [raw, normalized] : [raw];
+};
+
+const validMemberNoInput = (value) => MEMBER_NO_RE.test(value) || LEGACY_MEMBER_NO_RE.test(value);
+const registerDuesState = (member) => !member ? 'not_found'
+  : member.dues_status === 'overdue' ? 'overdue'
+    : member.dues_status === 'clear' ? 'clear' : 'unavailable';
+
+const findRegisterMember = async (value) => {
+  const candidates = memberNoCandidates(value);
+  const { rows } = await query(
+    `SELECT member_no, full_name, designation, workplace, dues_status, date_of_birth::text AS date_of_birth,
+            residential_address, office_phone, office_mobile, email, mobile
+       FROM member_register
+      WHERE is_active AND UPPER(member_no) = ANY($1::text[])
+      ORDER BY array_position($1::text[], UPPER(member_no)) LIMIT 1`,
+    [candidates]
+  );
+  return rows[0] || null;
+};
 
 const validatePassword = (pw) => {
   if (typeof pw !== 'string' || pw.length < PASSWORD_MIN) {
@@ -63,12 +92,14 @@ const validatePhone = (phone, label = 'Phone number') => {
 
 /** Find a live account by email or Life Membership ID (both case-insensitive). */
 const findUserByIdentifier = async (identifier) => {
+  const candidates = memberNoCandidates(identifier);
   const { rows } = await query(
     `SELECT * FROM users
       WHERE deleted_at IS NULL
-        AND (LOWER(email) = LOWER($1) OR UPPER(member_no) = UPPER($1))
+        AND (LOWER(email) = LOWER($1) OR UPPER(member_no) = ANY($2::text[]))
+      ORDER BY CASE WHEN LOWER(email) = LOWER($1) THEN 0 ELSE array_position($2::text[], UPPER(member_no)) END
       LIMIT 1`,
-    [identifier]
+    [identifier, candidates]
   );
   return rows[0] || null;
 };
@@ -100,39 +131,38 @@ router.post(
   '/check-member-id',
   sensitiveAuthLimiter,
   asyncHandler(async (req, res) => {
-    const memberNo = str(req.body?.lifeMembershipId).toUpperCase();
-    if (!MEMBER_NO_RE.test(memberNo)) {
+    const enteredMemberNo = str(req.body?.lifeMembershipId).toUpperCase();
+    if (!validMemberNoInput(enteredMemberNo)) {
       throw new AppError(400, 'Enter a valid Life Membership ID.', 'VALIDATION');
     }
     res.set('Cache-Control', 'no-store');
     const dateOfBirth = requiredDate(req.body?.dateOfBirth, 'Date of birth');
-    const dues = await checkDues(memberNo);
-    const { rows } = await query(
-      `SELECT full_name, designation, workplace, date_of_birth::text AS date_of_birth,
-              residential_address, office_phone, office_mobile, email, mobile
-         FROM member_register WHERE UPPER(member_no) = $1 AND is_active LIMIT 1`,
-      [memberNo]
-    );
-    const member = rows[0];
+    const member = await findRegisterMember(enteredMemberNo);
+    const duesState = registerDuesState(member);
     // A member number alone is easy to guess. Return personal details only after a DOB match.
     if (!member || !member.date_of_birth || member.date_of_birth !== dateOfBirth) {
       const detail = member && !member.date_of_birth
         ? 'Saved details cannot be loaded because this record has no date of birth. Please complete the form manually.'
         : 'Saved details could not be verified. Check the Life Membership ID and date of birth, or complete the form manually.';
-      return sendData(res, { state: dues.state, message: `${DUES_CHECK_MESSAGES[dues.state]} ${detail}`, profile: null });
+      return sendData(res, { state: duesState, message: `${DUES_CHECK_MESSAGES[duesState]} ${detail}`, profile: null });
     }
+    const profile = {
+      fullName: member.full_name || '',
+      designation: member.designation || '',
+      workplace: member.workplace || '',
+      residentialAddress: member.residential_address || '',
+      officialPhone: member.office_phone || member.office_mobile || '',
+      email: member.email || '',
+      phone: member.mobile || '',
+    };
+    const limitedRecord = !profile.workplace && !profile.residentialAddress && !profile.email && !profile.phone;
     sendData(res, {
-      state: dues.state,
-      message: `${DUES_CHECK_MESSAGES[dues.state]} Available saved details have been filled below. Please review them and complete any blanks.`,
-      profile: {
-        fullName: member.full_name || '',
-        designation: member.designation || '',
-        workplace: member.workplace || '',
-        residentialAddress: member.residential_address || '',
-        officialPhone: member.office_phone || member.office_mobile || '',
-        email: member.email || '',
-        phone: member.mobile || '',
-      },
+      state: duesState,
+      message: `${DUES_CHECK_MESSAGES[duesState]} ${limitedRecord
+        ? 'The imported record contains only the name and designation. Those have been filled below; please enter your remaining details.'
+        : 'Available saved details have been filled below. Please review them and complete any blanks.'}`,
+      memberNo: member.member_no,
+      profile,
     });
   })
 );
@@ -149,7 +179,7 @@ router.post(
     const workplace = requiredText(body.workplace, 'Place of work', 2, 150);
     const dateOfBirth = requiredDate(body.dateOfBirth, 'Date of birth');
     const residentialAddress = requiredText(body.residentialAddress, 'Residential address', 5, 300);
-    const memberNo = str(body.lifeMembershipId).toUpperCase();
+    const enteredMemberNo = str(body.lifeMembershipId).toUpperCase();
     const email = normalizeEmail(body.email);
     const phone = str(body.phone);
     const officialEmail = normalizeEmail(body.officialEmail);
@@ -161,7 +191,7 @@ router.post(
     if (dateOfBirth > minBirth.toISOString().slice(0, 10) || dateOfBirth < '1900-01-01') {
       throw new AppError(400, 'Enter a valid date of birth (members must be adults).', 'VALIDATION');
     }
-    if (!MEMBER_NO_RE.test(memberNo)) throw new AppError(400, 'Enter a valid Life Membership ID.', 'VALIDATION');
+    if (!validMemberNoInput(enteredMemberNo)) throw new AppError(400, 'Enter a valid Life Membership ID.', 'VALIDATION');
     if (!isEmail(email)) throw new AppError(400, 'Enter a valid personal email address.', 'VALIDATION');
     if (officialEmail && !isEmail(officialEmail)) throw new AppError(400, 'Enter a valid official email.', 'VALIDATION');
     if (!phone) throw new AppError(400, 'Personal mobile number is required.', 'VALIDATION');
@@ -171,21 +201,19 @@ router.post(
     if (!req.file) throw new AppError(400, 'A passport-size photo is required.', 'VALIDATION');
 
     // ---- match against the member register + dues ledger ----
-    const dues = await checkDues(memberNo);
+    const registerRow = await findRegisterMember(enteredMemberNo);
+    const memberNo = registerRow?.member_no || enteredMemberNo;
+    const duesState = registerDuesState(registerRow);
     let accountStatus = 'pending'; // waits for an authorized official to verify
     let statusReason = '';
-    if (dues.state === 'not_found') {
+    if (duesState === 'not_found') {
       accountStatus = 'review';
       statusReason = 'Life Membership ID not found in the member register.';
-    } else if (dues.state === 'unavailable') {
+    } else if (duesState === 'unavailable') {
       accountStatus = 'review';
       statusReason = 'Dues record unavailable.';
     }
-    const { rows: registerRows } = await query(
-      'SELECT date_of_birth FROM member_register WHERE UPPER(member_no) = $1 AND is_active',
-      [memberNo]
-    );
-    if (registerRows[0]?.date_of_birth && registerRows[0].date_of_birth !== dateOfBirth) {
+    if (registerRow?.date_of_birth && registerRow.date_of_birth !== dateOfBirth) {
       accountStatus = 'review';
       statusReason = 'Date of birth does not match the member register.';
     }
@@ -217,7 +245,7 @@ router.post(
       accountStatus === 'review'
         ? 'Registration received. Your Life Membership ID could not be fully matched in the member register, so it has been sent to the office for review. You can log in to follow the status.'
         : 'Registration received. An authorized KEB official will verify your account before you can make bookings. You can log in to follow the status.';
-    if (dues.state === 'overdue') {
+    if (duesState === 'overdue') {
       message += ' Note: your dues are currently overdue; bookings will be rejected until they are cleared at the office.';
     }
     sendData(res, { user: toPublicUser(user), message }, 201);

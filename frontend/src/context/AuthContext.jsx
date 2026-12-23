@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiRequest, setAccessToken } from '../services/api';
+import { apiRequest, refreshSession, setAccessToken } from '../services/api';
+import { invalidatePublicCaches } from '../hooks';
 
 const AuthContext = createContext(null);
 
@@ -15,9 +16,8 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     async function restoreSession() {
       try {
-        const data = await apiRequest('/auth/refresh', { method: 'POST' }, false);
-        setAccessToken(data.accessToken);
-        setUser(data.user);
+        const data = await refreshSession();
+        setUser(data?.user || null);
       } catch {
         setUser(null);
       } finally {
@@ -59,6 +59,7 @@ export function AuthProvider({ children }) {
     } finally {
       setAccessToken(null);
       setUser(null);
+      invalidatePublicCaches();
     }
   };
 

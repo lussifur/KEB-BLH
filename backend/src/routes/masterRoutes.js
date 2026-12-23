@@ -13,9 +13,16 @@ import {
   sendData,
   str,
 } from '../utils/helpers.js';
-import { audit, getSettings, setSetting, toPublicSettings } from '../utils/settings.js';
+import { audit, getSettings, setSettings, toPublicSettings } from '../utils/settings.js';
 import { removeStored } from '../utils/upload.js';
 import { loadMemberPurgeTarget, purgeMember } from '../utils/memberPurge.js';
+import { extractStayQrToken, loadBooking } from '../utils/bookings.js';
+import {
+  BOOKING_EXPORT_SCOPES,
+  exportBookingsWorkbook,
+  loadBookingScopeSnapshot,
+  purgeExportedBookings,
+} from '../utils/bookingPurge.js';
 
 const router = Router();
 router.use(requireAuth, requireRole('master_admin'));
@@ -141,6 +148,132 @@ router.delete(
   })
 );
 
+// ---------------------------- booking Excel export & export-gated purge
+const bookingScopeFrom = (value) => {
+  const scope = str(value || 'room').toLowerCase();
+  if (!BOOKING_EXPORT_SCOPES.includes(scope)) throw new AppError(400, "scope must be 'room' or 'all'.", 'VALIDATION');
+  return scope;
+};
+
+router.get(
+  '/bookings/summary',
+  asyncHandler(async (req, res) => {
+    const scope = bookingScopeFrom(req.query.scope);
+    const snapshot = await loadBookingScopeSnapshot(pool, scope, false);
+    res.set('Cache-Control', 'no-store');
+    sendData(res, snapshot.summary);
+  })
+);
+
+router.get(
+  '/bookings/export',
+  asyncHandler(async (req, res) => {
+    const scope = bookingScopeFrom(req.query.scope);
+    const out = await exportBookingsWorkbook(req.user, scope);
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="${out.filename}"`,
+      'Cache-Control': 'no-store',
+      'X-Export-Token': out.exportToken,
+      'X-Export-Checksum': out.checksum,
+      'X-Export-Count': String(out.summary.bookingsCount),
+      'X-Export-Scope': scope,
+    });
+    res.send(out.buffer);
+  })
+);
+
+router.delete(
+  '/bookings',
+  asyncHandler(async (req, res) => {
+    const scope = bookingScopeFrom(req.body?.scope);
+    const expectedConfirm = scope === 'room' ? 'DELETE ALL ROOM BOOKINGS' : 'DELETE ALL BOOKINGS';
+    if (str(req.body?.confirmText).toUpperCase() !== expectedConfirm) {
+      throw new AppError(400, `Type "${expectedConfirm}" to confirm permanent deletion.`, 'VALIDATION');
+    }
+    const result = await withTransaction((client) =>
+      purgeExportedBookings(client, req.user, { scope, exportToken: req.body?.exportToken })
+    );
+    for (const p of result.proofPaths || []) await removeStored(p);
+    sendData(res, {
+      deleted: true,
+      scope: result.scope,
+      deletedBookings: result.deletedBookings,
+      deletedBookingPayments: result.deletedBookingPayments,
+      deletedGatewayPayments: result.deletedGatewayPayments,
+    });
+  })
+);
+
+// ---------------------------- Master-Admin-only room check-in / check-out QR
+router.post(
+  '/bookings/qr-inspect',
+  asyncHandler(async (req, res) => {
+    const token = extractStayQrToken(req.body?.qrToken);
+    if (!token || token.length > 200) throw new AppError(400, 'Invalid QR token.', 'VALIDATION');
+    const { rows } = await query('SELECT id, booking_type, status, stay_qr_active, checked_in_at, checked_out_at FROM bookings WHERE stay_qr_token = $1', [token]);
+    const row = rows[0];
+    if (!row) throw new AppError(404, 'QR code not recognized.', 'QR_NOT_FOUND');
+    const booking = await loadBooking(row.id);
+    let qrStatus = 'ready_checkin';
+    if (row.booking_type !== 'room' || row.status !== 'confirmed') qrStatus = 'not_confirmed';
+    else if (row.checked_out_at || !row.stay_qr_active) qrStatus = 'deactivated';
+    else if (row.checked_in_at) qrStatus = 'ready_checkout';
+    res.set('Cache-Control', 'no-store');
+    sendData(res, { qrStatus, booking });
+  })
+);
+
+router.post(
+  '/bookings/qr-scan',
+  asyncHandler(async (req, res) => {
+    const token = extractStayQrToken(req.body?.qrToken);
+    if (!token || token.length > 200) throw new AppError(400, 'Invalid QR token.', 'VALIDATION');
+
+    const outcome = await withTransaction(async (client) => {
+      const { rows } = await client.query(
+        'SELECT id, reference, booking_type, status, stay_qr_active, checked_in_at, checked_out_at FROM bookings WHERE stay_qr_token = $1 FOR UPDATE',
+        [token]
+      );
+      const b = rows[0];
+      if (!b) throw new AppError(404, 'QR code not recognized.', 'QR_NOT_FOUND');
+      if (b.booking_type !== 'room' || b.status !== 'confirmed') {
+        throw new AppError(409, 'Only confirmed room bookings can use this check-in / check-out QR.', 'BAD_STATE');
+      }
+      if (!b.stay_qr_active || b.checked_out_at) {
+        throw new AppError(409, 'This QR code has already completed check-out and is deactivated.', 'QR_DEACTIVATED');
+      }
+
+      if (!b.checked_in_at) {
+        await client.query(
+          'UPDATE bookings SET checked_in_at = now(), checked_in_by = $2 WHERE id = $1',
+          [b.id, req.user.id]
+        );
+        await audit(client, req.user, 'booking.qr_checkin', 'booking', b.id, { reference: b.reference });
+        return {
+          id: b.id,
+          phase: 'checked_in',
+          message: `Checked in ${b.reference}. The same QR remains active for check-out.`,
+        };
+      }
+
+      await client.query(
+        'UPDATE bookings SET checked_out_at = now(), checked_out_by = $2, stay_qr_active = FALSE WHERE id = $1',
+        [b.id, req.user.id]
+      );
+      await audit(client, req.user, 'booking.qr_checkout', 'booking', b.id, { reference: b.reference });
+      return {
+        id: b.id,
+        phase: 'checked_out',
+        message: `Checked out ${b.reference}. This QR code is now deactivated.`,
+      };
+    });
+
+    const booking = await loadBooking(outcome.id);
+    sendData(res, { phase: outcome.phase, message: outcome.message, booking });
+  })
+);
+
 // ------------------------------------------- pricing, discount & booking rules
 const RATE_GROUPS = ['ac_4bed', 'ac_2bed', 'nonac_2bed', 'nonac_1bed', 'convention_hall', 'dining_hall'];
 router.patch(
@@ -186,11 +319,22 @@ router.patch(
         changes[key] = b[field];
       }
     }
+    if (b.upiPayeeVpa !== undefined || b.upiPayeeName !== undefined) {
+      const current = await getSettings();
+      const vpa = b.upiPayeeVpa === undefined ? current.upi_payee_vpa : str(b.upiPayeeVpa);
+      const name = b.upiPayeeName === undefined ? current.upi_payee_name : str(b.upiPayeeName);
+      if ((vpa && !/^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$/.test(vpa)) ||
+          (name && (name.length < 2 || name.length > 100)) || Boolean(vpa) !== Boolean(name)) {
+        throw new AppError(400, 'Enter a valid UPI ID and payee name together, or leave both empty.', 'VALIDATION');
+      }
+      changes.upi_payee_vpa = vpa;
+      changes.upi_payee_name = name;
+    }
     if (!Object.keys(changes).length) throw new AppError(400, 'Nothing to update.', 'VALIDATION');
 
     await withTransaction(async (client) => {
       const before = await getSettings(client);
-      for (const [k, v] of Object.entries(changes)) await setSetting(client, k, v, req.user.id);
+      await setSettings(client, Object.entries(changes), req.user.id);
       await audit(client, req.user, 'settings.update', 'setting', '', {
         changes: Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, { from: before[k], to: v }])),
       });

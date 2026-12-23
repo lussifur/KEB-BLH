@@ -22,7 +22,7 @@ export default function AdminLayout() {
         <h5>Approvals</h5>
         {link('/admin/members', 'Members', (o?.pendingMembers || 0) + (o?.reviewMembers || 0))}
         {link('/admin/applications', 'Applications', (o?.pendingApplications || 0) + (o?.awaitingVerification || 0))}
-        {link('/admin/bookings', 'Bookings', o?.pendingBookings)}
+        {link('/admin/bookings', 'Bookings', (o?.pendingBookings || 0) + (o?.unpaidBookings || 0))}
         <h5>Records</h5>
         {link('/admin/register', 'Member register', 0)}
         {link('/admin/fees', 'Membership fees', 0)}

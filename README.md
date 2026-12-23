@@ -6,6 +6,8 @@ This is the single source of documentation for the project. It explains what the
 
 Mobile app concept: open [the public and member HTML wireframe](docs/wireframes/member-public-app.html) in a browser. Its sample forms, bookings and checkout do not connect to the API.
 
+The website has an English/ಕನ್ನಡ switch in the header and mobile menu. The selection is saved in browser storage and applies across routes. Fixed interface translations are in `frontend/src/i18n/translations.js`. The admin Site content page has separate Kannada fields for the slogan, manager name/title, office address, and history text. Published names, gallery captions, and the original Bye-Laws PDF remain as supplied by the office.
+
 ---
 
 ## Contents
@@ -36,7 +38,7 @@ The website serves the KEB Accounts Officers Association (Est. 1976, Silver Jubi
 | Audience | What they can do |
 |---|---|
 | **Public visitors and guests** | Read the history and Bye-Laws, read the Privacy Policy and Terms of Use, see office bearers, power-sector officials and the gallery, check rooms and rates, send an inquiry, apply for membership, and apply for a guest room or hall without logging in. |
-| **Life members** | Register with their Life Membership ID, log in, see their profile and status, request room and hall bookings at the member rate, and pay online when the gateway is ON. |
+| **Life members** | Register with their Life Membership ID, log in, see their profile and status, book available rooms immediately, request halls, and pay room totals through an amount-filled UPI QR. |
 | **Office staff (Admin, Master Admin)** | Verify members, decide membership applications, confirm bookings, record payments, upload photos, edit site content, and switch the online payment gateway ON or OFF. The Master Admin also manages admin accounts, rates and the audit log. |
 
 Facilities managed: 17 guest rooms with 34 beds (1 AC four-bed, 4 AC two-bed, 10 non-AC two-bed, 2 non-AC one-bed), a 250-seat convention hall and a dining hall.
@@ -65,7 +67,7 @@ Facilities managed: 17 guest rooms with 34 beds (1 AC four-bed, 4 AC two-bed, 10
 | **Stateless access token + rotating refresh cookie** | Short-lived JWT (15 min) kept in memory; 7-day HttpOnly refresh cookie stored only as a SHA-256 hash and rotated on every use. |
 | **Relational database with constraints** | Booking length, role values and payment-ledger immutability are enforced in PostgreSQL, not only in code. |
 | **Private files never served statically** | Personal photos are returned only through authenticated endpoints. |
-| **Feature switch for payments** | Online collection is on hold at the association, so the gateway is a setting (default OFF) that staff can turn on without a deployment. |
+| **Payment options** | The gateway switch controls the demo checkout. Room UPI QR payments use the configured payee and the saved booking balance; staff verify and record the receipt. |
 | **Everything staff-configurable is data** | Rates, discount, slogan, history text, contacts and images live in the database and are edited from the admin pages. |
 
 ### 2.3 Request flow
@@ -266,14 +268,15 @@ KEB Project/                         Repository root
 
 ### 5.2 Database
 
-> **Neon is disconnected (2.19.0).** The backend no longer reads `.env.local`, so it cannot reach the Neon database. Nothing was deleted on Neon: the project `fragrant-frost-79041038` and its data are untouched and can be opened from the Neon console. Until a database is configured in `backend/.env`, the API cannot serve data. The Neon notes below (Option A, `neon.ts`, `.neon`, `.env.local`) describe the earlier setup.
+The backend reads its database connection from `backend/.env` (or a real environment variable), not the repository's `.env.local`. This workspace currently uses Neon. Its compute can sleep while idle, so the first request after a pause may take several seconds. Public API responses are cached in the running server for five minutes and cleared after staff update the relevant content; the browser also reuses recently loaded public data.
 
-**Option A — Neon (earlier setup, now disconnected).** The repository is linked to Neon project `fragrant-frost-79041038`, branch `production`. The schema and seed data are already applied there.
+**Option A — Neon.** The repository is linked to Neon project `fragrant-frost-79041038`, branch `production`. The schema and seed data are already applied there.
 
 ```bash
 npm i -g neon@latest        # once per machine
 neon login                  # once per machine
 neon env pull               # writes DATABASE_URL and DATABASE_URL_UNPOOLED into .env.local
+# Set those connection strings in backend/.env before running the API or migrations.
 npm run db:schema           # applies database/schema.sql (safe to re-run)
 ```
 
@@ -312,6 +315,8 @@ cd frontend
 npm install
 npm run dev                 # http://localhost:5173
 ```
+
+The development server proxies `/api` and `/uploads/public` to `http://localhost:5050`. Set `DEV_API_TARGET` when the backend runs at another address. `VITE_API_URL` is used by production builds; an inherited value does not change development requests.
 
 ### 5.5 Shortcuts from the repository root
 
@@ -365,7 +370,8 @@ Values are read in this order, first one found wins: real environment variables,
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `VITE_API_URL` | `http://localhost:5050/api/v1` | Base URL of the API |
+| `VITE_API_URL` | `http://localhost:5050/api/v1` | API URL embedded in production builds |
+| `DEV_API_TARGET` | `http://localhost:5050` | Backend target for the frontend development proxy |
 
 ### 6.3 Settings stored in the database (changed from the admin pages)
 
@@ -628,6 +634,8 @@ fee_components 1──* fee_component_history                      (written by a
 
 To re-run this import: `cd backend && npm run members:import-kptcl -- /path/to/kptcl.xlsx` (requires Python 3 and `openpyxl`). Existing register rows are not overwritten. Invalid or missing dates remain empty and the command reports their workbook row numbers. The import does not create login passwords: a member registers at `/register`, sets a password, and can then log in with their L.M. number and that password. The office verifies the account before bookings are enabled.
 
+The existing-member lookup accepts a bare numeric L.M. number, `LM-123`, or `L.M. No. 123`. It fills saved details only after the entered date of birth matches the register. The workbook import contains only the number, name, designation and any valid date of birth; members must enter contact and address details themselves. If the register has no date of birth, the form can still be completed manually and sent for office review.
+
 | Profile group | Columns on `member_register` |
 |---|---|
 | Personal and professional | `full_name`, `designation`, `workplace`, `company_id`, `academic_qualification`, `date_of_birth`, `service_joining_date`, `aao_reporting_date`, `photo_path`, `service_status` (`working`/`retired`), `voter_sl_no` |
@@ -657,7 +665,7 @@ Integrity enforced by the database: a booking must last 24 hours to 7 days; `pay
 | Overdue dues reject the booking automatically with an explanation | `bookingRoutes.js`, `adminRoutes.js` |
 | Missing ID or unavailable dues goes to office review | `authRoutes.js`, `bookingRoutes.js` |
 | Payments only against confirmed bookings; never more than the balance | `recordBookingPayment` |
-| Online payment only while the gateway is ON | `paymentRoutes.js` |
+| Demo checkout only while the gateway is ON; room UPI QR is separate | `paymentRoutes.js` |
 | The Life Membership ID is generated by the system, never typed | `utils/membership.js` (`nextMemberNo`) |
 | Accepting an application needs a fee total above ₹0 | `adminRoutes.js` |
 | An online payment only marks the application `paid`; an admin must verify it before the person is a member | `paymentRoutes.js`, `adminRoutes.js` |
@@ -768,7 +776,7 @@ git tag v2.0.0
 **Limitations**
 
 - The demo logins exist in the Neon `production` database with a published password. Change or disable them before the API is reachable from the internet.
-- Online payment is a sandbox; no real bank or gateway is connected.
+- The demo checkout is a sandbox; no real gateway is connected. A room UPI QR can initiate a real transfer to the configured payee, but the site cannot detect that transfer. Staff must verify it with the bank and record the payment before the balance changes.
 - Password-reset codes are shown on screen in development; no email or SMS delivery exists for production.
 - No automated tests are stored in the repository yet.
 - Staff hours are displayed but not enforced.

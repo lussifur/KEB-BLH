@@ -127,7 +127,7 @@ export default function Applications() {
               <div>Total fee: <strong>{formatINR(a.office.totalFeePaise)}</strong></div>
               {a.office.decisionNote && <div style={{ gridColumn: '1/-1' }}>Note: {a.office.decisionNote}</div>}
               {a.status === 'completed' && (
-                <div style={{ gridColumn: '1/-1' }}>Paid {formatDate(a.office.paidAt)} by {a.office.paymentMethod}{a.office.paymentReference ? ` (${a.office.paymentReference})` : ''}: receipt <strong>{a.office.receiptNo}</strong>. Now an active member.</div>
+                <div style={{ gridColumn: '1/-1' }}>Paid {formatDate(a.office.paidAt)} by {a.office.paymentMethod}{a.office.paymentReference ? ` (${a.office.paymentReference})` : ''}: receipt <strong>{a.office.receiptNo}</strong> dated {formatDate(a.office.receiptDate)}. Now an active member.</div>
               )}
             </div>
           )}
